@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, Trophy } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, RotateCcw, Trophy, Undo2 } from 'lucide-react';
 import { GradeBadgeToggle } from '../../components/shared/GradeBadgeToggle';
 import { useGrade } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
@@ -19,6 +19,7 @@ export function GameMaze() {
   const [themeIdx, setThemeIdx] = useState(0);
   const [puzzle, setPuzzle] = useState<MazePuzzle>(() => generateMaze(grade));
   const [pos, setPos] = useState(puzzle.start);
+  const [posHistory, setPosHistory] = useState<Array<{ row: number; col: number }>>([]);
   const [won, setWon] = useState(false);
   const [wins, setWins] = useState(0);
   const swipeStart = useRef<{ x: number; y: number } | null>(null);
@@ -30,6 +31,7 @@ export function GameMaze() {
       const next = generateMaze(nextGrade);
       setPuzzle(next);
       setPos(next.start);
+      setPosHistory([]);
       setWon(false);
     },
     [grade]
@@ -54,6 +56,7 @@ export function GameMaze() {
         return;
       }
 
+      setPosHistory((h) => [...h.slice(-49), pos]);
       setPos({ row: nr, col: nc });
       if (nr === puzzle.goal.row && nc === puzzle.goal.col) {
         setWon(true);
@@ -68,8 +71,15 @@ export function GameMaze() {
         playSlide();
       }
     },
-    [playSlide, playWin, pos.col, pos.row, puzzle.goal.col, puzzle.goal.row, puzzle.grid, puzzle.size, won]
+    [playSlide, playWin, pos, puzzle.goal.col, puzzle.goal.row, puzzle.grid, puzzle.size, won]
   );
+
+  const handleUndo = () => {
+    if (posHistory.length === 0 || won) return;
+    playClick();
+    setPos(posHistory[posHistory.length - 1]);
+    setPosHistory((h) => h.slice(0, -1));
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -204,6 +214,16 @@ export function GameMaze() {
         </div>
       ) : (
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={posHistory.length === 0}
+            onClick={handleUndo}
+            aria-label="Revenir à la case précédente"
+            title="Revenir à la case précédente"
+            className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-orange-600 border-b-4 border-amber-300 disabled:opacity-40 active:scale-95"
+          >
+            <Undo2 className="h-6 w-6" />
+          </button>
           <button
             type="button"
             aria-label="Gauche"

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Lightbulb, RotateCcw, Shuffle, Trophy } from 'lucide-react';
+import { Lightbulb, RotateCcw, Shuffle, Trophy, Undo2 } from 'lucide-react';
 import { GradeBadgeToggle } from '../../components/shared/GradeBadgeToggle';
 import { useGrade } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
@@ -227,6 +227,17 @@ export function GameAnagram() {
         {/* Boutons d'aide */}
         {!solved && (
           <div className="flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              disabled={answer.length === 0}
+              onClick={() => {
+                if (answer.length > 0) handleReturnToPool(answer[answer.length - 1]);
+              }}
+              className="flex h-11 items-center gap-1.5 rounded-2xl bg-white border-2 border-amber-200 px-4 text-sm font-extrabold text-amber-950 hover:bg-amber-50 disabled:opacity-40 active:scale-95 transition"
+            >
+              <Undo2 className="h-4 w-4 text-orange-500" />
+              Annuler
+            </button>
             <button
               type="button"
               onClick={handleShufflePool}

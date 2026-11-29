@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
-import { Bot, RotateCcw, Users } from 'lucide-react';
+import { Bot, RotateCcw, Undo2, Users } from 'lucide-react';
 import { GradeBadgeToggle } from '../../components/shared/GradeBadgeToggle';
 import { useGrade } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
@@ -15,6 +15,12 @@ import {
   type Disc,
 } from './engine';
 
+interface Connect4Snapshot {
+  board: Disc[][];
+  turn: 1 | 2;
+  scores: { 1: number; 2: number };
+}
+
 export function GameConnectFour() {
   const { grade } = useGrade();
   const { playClick, playMerge, playWin, playGameOver } = useSound();
@@ -23,6 +29,7 @@ export function GameConnectFour() {
   const [board, setBoard] = useState<Disc[][]>(() => createEmptyConnect4());
   const [turn, setTurn] = useState<1 | 2>(1);
   const [scores, setScores] = useState({ 1: 0, 2: 0 });
+  const [history, setHistory] = useState<Connect4Snapshot[]>([]);
 
   const winInfo = findConnect4Winner(board);
   const draw = !winInfo && isConnect4Draw(board);
@@ -31,6 +38,7 @@ export function GameConnectFour() {
   const resetRound = () => {
     setBoard(createEmptyConnect4());
     setTurn(1);
+    setHistory([]);
   };
 
   useEffect(() => {
@@ -40,6 +48,7 @@ export function GameConnectFour() {
       if (col === -1) return;
       const res = dropDisc(board, col, 2);
       if (!res) return;
+      setHistory((prev) => [...prev, { board, turn, scores }]);
       setBoard(res.board);
       const nextWin = findConnect4Winner(res.board);
       if (nextWin) {
@@ -51,7 +60,7 @@ export function GameConnectFour() {
       }
     }, 450);
     return () => window.clearTimeout(timer);
-  }, [board, draw, grade, playGameOver, playMerge, turn, vsAi, winInfo]);
+  }, [board, draw, grade, playGameOver, playMerge, scores, turn, vsAi, winInfo]);
 
   const handleColumnClick = (col: number) => {
     if (winInfo || draw) return;
@@ -59,6 +68,7 @@ export function GameConnectFour() {
 
     const res = dropDisc(board, col, turn);
     if (!res) return;
+    setHistory((prev) => [...prev, { board, turn, scores }]);
     setBoard(res.board);
 
     const nextWin = findConnect4Winner(res.board);
@@ -76,6 +86,20 @@ export function GameConnectFour() {
       playMerge(32);
       setTurn(turn === 1 ? 2 : 1);
     }
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    playClick();
+    // En mode Vs Ordi, si c'est notre tour et qu'il y a au moins 2 coups dans l'historique,
+    // on annule le coup de l'ordi + notre dernier coup pour revenir à notre tour.
+    const stepsBack = vsAi && turn === 1 && history.length >= 2 ? 2 : 1;
+    const targetIdx = Math.max(0, history.length - stepsBack);
+    const snap = history[targetIdx];
+    setBoard(snap.board);
+    setTurn(snap.turn);
+    setScores(snap.scores);
+    setHistory(history.slice(0, targetIdx));
   };
 
   return (
@@ -110,8 +134,8 @@ export function GameConnectFour() {
         </div>
       </div>
 
-      {/* Scores */}
-      <div className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-5 py-2.5 shadow-sm border-2 border-amber-200">
+      {/* Scores + Annuler + Recommencer */}
+      <div className="flex w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2.5 shadow-sm border-2 border-amber-200">
         <div
           className={`flex items-center gap-2 rounded-xl px-3 py-1 font-display font-bold ${
             !winInfo && !draw && turn === 1 ? 'bg-rose-100 text-rose-700 ring-2 ring-rose-300' : 'text-amber-950'
@@ -121,17 +145,31 @@ export function GameConnectFour() {
           <span className="text-xl">{scores[1]}</span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            playClick();
-            resetRound();
-          }}
-          aria-label="Recommencer"
-          className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 active:scale-95 transition"
-        >
-          <RotateCcw className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={history.length === 0}
+            onClick={handleUndo}
+            aria-label="Annuler le dernier coup"
+            title="Annuler le dernier coup"
+            className="flex h-10 items-center gap-1 rounded-xl bg-amber-100 px-3 text-xs font-extrabold text-amber-950 hover:bg-amber-200 disabled:opacity-40 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-600" />
+            <span className="hidden sm:inline">Annuler</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              resetRound();
+            }}
+            aria-label="Recommencer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 active:scale-95 transition"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+        </div>
 
         <div
           className={`flex items-center gap-2 rounded-xl px-3 py-1 font-display font-bold ${
@@ -183,7 +221,7 @@ export function GameConnectFour() {
       </div>
 
       {(winInfo || draw) && (
-        <div className="flex items-center gap-3 rounded-2xl bg-emerald-100 px-5 py-3 border-2 border-emerald-300">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-2xl bg-emerald-100 px-5 py-3 border-2 border-emerald-300">
           <p className="font-display text-lg font-bold text-emerald-950">
             {draw
               ? 'Grille pleine, égalité ! 🤝'
@@ -195,6 +233,14 @@ export function GameConnectFour() {
               ? "L'ordinateur a aligné 4 jetons !"
               : 'Joueur 2 (Jaune) gagne ! 🎉'}
           </p>
+          <button
+            type="button"
+            onClick={handleUndo}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-white px-4 font-display text-sm font-bold text-amber-950 border border-amber-300 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-500" />
+            Annuler
+          </button>
           <button
             type="button"
             onClick={() => {

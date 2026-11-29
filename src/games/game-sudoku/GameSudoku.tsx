@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Eraser, RotateCcw } from 'lucide-react';
+import { Eraser, RotateCcw, Undo2 } from 'lucide-react';
 import { useGrade } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
 import {
@@ -32,6 +32,7 @@ export function GameSudoku() {
     generateSudokuPuzzle(grade === '1re' ? 4 : 6)
   );
   const [board, setBoard] = useState<number[][]>(() => cloneBoard(puzzle.initial));
+  const [history, setHistory] = useState<number[][][]>([]);
   const [selected, setSelected] = useState<{ row: number; col: number } | null>(null);
   const [solved, setSolved] = useState(false);
 
@@ -40,6 +41,7 @@ export function GameSudoku() {
     setSize(nextSize);
     setPuzzle(next);
     setBoard(cloneBoard(next.initial));
+    setHistory([]);
     setSelected(null);
     setSolved(false);
   }, []);
@@ -51,7 +53,9 @@ export function GameSudoku() {
   const handleSetValue = (val: number) => {
     if (!selected || solved) return;
     if (puzzle.initial[selected.row][selected.col] !== 0) return;
+    if (board[selected.row][selected.col] === val) return;
 
+    setHistory((prev) => [...prev.slice(-29), cloneBoard(board)]);
     const next = cloneBoard(board);
     next[selected.row][selected.col] = val;
     setBoard(next);
@@ -72,6 +76,15 @@ export function GameSudoku() {
     } else {
       playMerge(32);
     }
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    playClick();
+    const prevBoard = history[history.length - 1];
+    setBoard(prevBoard);
+    setHistory((prev) => prev.slice(0, -1));
+    setSolved(false);
   };
 
   const renderCellContent = (val: number) => {
@@ -102,17 +115,28 @@ export function GameSudoku() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            playClick();
-            loadNewSize(size);
-          }}
-          className="flex h-11 items-center gap-1.5 rounded-2xl bg-amber-100 px-3.5 text-sm font-extrabold text-amber-950 hover:bg-amber-200 active:scale-95 transition"
-        >
-          <RotateCcw className="h-4 w-4" />
-          Nouvelle grille
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={history.length === 0}
+            onClick={handleUndo}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-white px-3.5 text-sm font-extrabold text-amber-950 border-2 border-amber-200 hover:bg-amber-50 disabled:opacity-40 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-500" />
+            Annuler
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              loadNewSize(size);
+            }}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-amber-100 px-3.5 text-sm font-extrabold text-amber-950 hover:bg-amber-200 active:scale-95 transition"
+          >
+            <RotateCcw className="h-4 w-4" />
+            Nouvelle grille
+          </button>
+        </div>
       </div>
 
       {/* Sélecteur de taille : 4x4, 6x6, 9x9, 12x12 */}

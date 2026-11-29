@@ -1,11 +1,17 @@
 import { useEffect, useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Bot, RotateCcw, Users } from 'lucide-react';
+import { Bot, RotateCcw, Undo2, Users } from 'lucide-react';
 import { GradeBadgeToggle } from '../../components/shared/GradeBadgeToggle';
 import { useGrade } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
 
 type Cell = 'X' | 'O' | null;
+
+interface TttSnapshot {
+  board: Cell[];
+  turn: 'X' | 'O';
+  scores: { X: number; O: number };
+}
 
 const WIN_LINES = [
   [0, 1, 2],
@@ -35,19 +41,16 @@ function chooseAiMove(board: Cell[], smart: boolean): number {
   if (empty.length === 0) return -1;
 
   if (smart) {
-    // 1. Gagner si possible
     for (const idx of empty) {
       const copy = [...board];
       copy[idx] = 'O';
       if (checkWinner(copy)?.winner === 'O') return idx;
     }
-    // 2. Bloquer X si dangereux
     for (const idx of empty) {
       const copy = [...board];
       copy[idx] = 'X';
       if (checkWinner(copy)?.winner === 'X') return idx;
     }
-    // 3. Prendre le centre
     if (board[4] === null) return 4;
   }
 
@@ -62,6 +65,7 @@ export function GameTicTacToe() {
   const [board, setBoard] = useState<Cell[]>(Array(9).fill(null));
   const [turn, setTurn] = useState<'X' | 'O'>('X');
   const [scores, setScores] = useState({ X: 0, O: 0 });
+  const [history, setHistory] = useState<TttSnapshot[]>([]);
 
   const winInfo = checkWinner(board);
   const isDraw = !winInfo && board.every((c) => c !== null);
@@ -69,14 +73,15 @@ export function GameTicTacToe() {
   const resetRound = () => {
     setBoard(Array(9).fill(null));
     setTurn('X');
+    setHistory([]);
   };
 
-  // Tour de l'ordinateur
   useEffect(() => {
     if (!vsAi || turn !== 'O' || winInfo || isDraw) return;
     const timer = window.setTimeout(() => {
       const idx = chooseAiMove(board, grade === '3e');
       if (idx === -1) return;
+      setHistory((prev) => [...prev, { board, turn, scores }]);
       const next = [...board];
       next[idx] = 'O';
       setBoard(next);
@@ -90,12 +95,13 @@ export function GameTicTacToe() {
       }
     }, 420);
     return () => window.clearTimeout(timer);
-  }, [board, grade, isDraw, playGameOver, playMerge, turn, vsAi, winInfo]);
+  }, [board, grade, isDraw, playGameOver, playMerge, scores, turn, vsAi, winInfo]);
 
   const handleCellClick = (idx: number) => {
     if (board[idx] || winInfo || isDraw) return;
     if (vsAi && turn === 'O') return;
 
+    setHistory((prev) => [...prev, { board, turn, scores }]);
     const next = [...board];
     next[idx] = turn;
     setBoard(next);
@@ -115,6 +121,18 @@ export function GameTicTacToe() {
       playMerge(32);
       setTurn(turn === 'X' ? 'O' : 'X');
     }
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    playClick();
+    const stepsBack = vsAi && turn === 'X' && history.length >= 2 ? 2 : 1;
+    const targetIdx = Math.max(0, history.length - stepsBack);
+    const snap = history[targetIdx];
+    setBoard(snap.board);
+    setTurn(snap.turn);
+    setScores(snap.scores);
+    setHistory(history.slice(0, targetIdx));
   };
 
   return (
@@ -151,8 +169,8 @@ export function GameTicTacToe() {
         </div>
       </div>
 
-      {/* Tableau des scores */}
-      <div className="flex w-full items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3 shadow-sm border-2 border-amber-200">
+      {/* Tableau des scores + Annuler */}
+      <div className="flex w-full items-center justify-between gap-2 rounded-2xl bg-white px-4 py-2.5 shadow-sm border-2 border-amber-200">
         <div
           className={`flex items-center gap-2 rounded-xl px-3 py-1 font-display font-bold ${
             !winInfo && !isDraw && turn === 'X' ? 'bg-rose-100 text-rose-700 ring-2 ring-rose-300' : 'text-amber-950'
@@ -162,7 +180,30 @@ export function GameTicTacToe() {
           <span className="text-xl">{scores.X}</span>
         </div>
 
-        <span className="text-xs font-extrabold uppercase text-amber-800/50">VS</span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={history.length === 0}
+            onClick={handleUndo}
+            aria-label="Annuler le dernier coup"
+            title="Annuler le dernier coup"
+            className="flex h-10 items-center gap-1 rounded-xl bg-amber-100 px-3 text-xs font-extrabold text-amber-950 hover:bg-amber-200 disabled:opacity-40 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-600" />
+            <span className="hidden sm:inline">Annuler</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              resetRound();
+            }}
+            aria-label="Recommencer"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-900 hover:bg-amber-200 active:scale-95 transition"
+          >
+            <RotateCcw className="h-4 w-4" />
+          </button>
+        </div>
 
         <div
           className={`flex items-center gap-2 rounded-xl px-3 py-1 font-display font-bold ${
@@ -198,7 +239,7 @@ export function GameTicTacToe() {
       </div>
 
       {(winInfo || isDraw) && (
-        <div className="flex items-center gap-3 rounded-2xl bg-amber-100 px-5 py-3 border-2 border-amber-300">
+        <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-2xl bg-amber-100 px-5 py-3 border-2 border-amber-300">
           <p className="font-display text-lg font-bold text-amber-950">
             {isDraw
               ? 'Égalité ! 🤝'
@@ -210,6 +251,14 @@ export function GameTicTacToe() {
               ? "L'ordinateur gagne cette manche !"
               : 'Joueur 2 gagne ! 🎉'}
           </p>
+          <button
+            type="button"
+            onClick={handleUndo}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-white px-4 font-display text-sm font-bold text-amber-950 border border-amber-300 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-500" />
+            Annuler
+          </button>
           <button
             type="button"
             onClick={() => {

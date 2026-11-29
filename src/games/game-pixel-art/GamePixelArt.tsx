@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Eraser, Palette, Trash2 } from 'lucide-react';
+import { Eraser, Palette, Trash2, Undo2 } from 'lucide-react';
 import { useSound } from '../../context/SoundContext';
 import { PALETTE_KEYS, PIXEL_PALETTE, PIXEL_TEMPLATES } from './templates';
 
@@ -10,12 +10,17 @@ function emptyGrid(): string[][] {
   return Array.from({ length: SIZE }, () => Array<string>(SIZE).fill('.'));
 }
 
+function cloneGrid(g: string[][]): string[][] {
+  return g.map((r) => [...r]);
+}
+
 export function GamePixelArt() {
   const { playClick, playMerge, playWin } = useSound();
 
   const [mode, setMode] = useState<'template' | 'free'>('template');
   const [templateIdx, setTemplateIdx] = useState(0);
   const [grid, setGrid] = useState<string[][]>(() => emptyGrid());
+  const [history, setHistory] = useState<string[][][]>([]);
   const [selectedColor, setSelectedColor] = useState<string>('R');
   const [isPainting, setIsPainting] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
@@ -37,10 +42,13 @@ export function GamePixelArt() {
     return { matched, total };
   };
 
-  const paintCell = (r: number, c: number) => {
+  const paintCell = (r: number, c: number, saveSnapshot = false) => {
     setGrid((prev) => {
       if (prev[r][c] === selectedColor) return prev;
-      const next = prev.map((row) => [...row]);
+      if (saveSnapshot) {
+        setHistory((h) => [...h.slice(-24), cloneGrid(prev)]);
+      }
+      const next = cloneGrid(prev);
       next[r][c] = selectedColor;
 
       if (mode === 'template') {
@@ -59,6 +67,15 @@ export function GamePixelArt() {
       }
       return next;
     });
+  };
+
+  const handleUndo = () => {
+    if (history.length === 0) return;
+    playClick();
+    const prevGrid = history[history.length - 1];
+    setGrid(prevGrid);
+    setHistory((h) => h.slice(0, -1));
+    setCelebrated(false);
   };
 
   const { matched, total } = countProgress(grid);
@@ -86,6 +103,7 @@ export function GamePixelArt() {
                 playClick();
                 setMode('template');
                 setGrid(emptyGrid());
+                setHistory([]);
                 setCelebrated(false);
               }}
               className={`rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
@@ -100,6 +118,7 @@ export function GamePixelArt() {
                 playClick();
                 setMode('free');
                 setGrid(emptyGrid());
+                setHistory([]);
                 setCelebrated(false);
               }}
               className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-extrabold transition ${
@@ -113,8 +132,20 @@ export function GamePixelArt() {
 
           <button
             type="button"
+            disabled={history.length === 0}
+            onClick={handleUndo}
+            aria-label="Annuler le dernier coup"
+            title="Annuler le dernier coup"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-950 hover:bg-amber-200 disabled:opacity-40 active:scale-95 transition"
+          >
+            <Undo2 className="h-4 w-4 text-orange-600" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               playClick();
+              setHistory((h) => [...h.slice(-24), cloneGrid(grid)]);
               setGrid(emptyGrid());
               setCelebrated(false);
             }}
@@ -194,7 +225,7 @@ export function GamePixelArt() {
                 onPointerDown={(e) => {
                   e.preventDefault();
                   setIsPainting(true);
-                  paintCell(r, c);
+                  paintCell(r, c, true);
                 }}
                 onPointerEnter={() => {
                   if (isPainting) paintCell(r, c);
