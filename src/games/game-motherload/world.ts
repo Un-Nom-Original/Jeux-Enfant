@@ -3,8 +3,10 @@ import {
   DYNAMITE_COST,
   isMineral,
   MAX_ROBOTS,
+  MAX_UPGRADE_LEVEL,
   MINERAL_LIST,
   MINERALS,
+  RELIC_ROWS,
   ROBOT_COSTS,
   SURFACE_ROW,
   TELEPORTER_COST,
@@ -25,11 +27,12 @@ export interface DerivedStats {
 }
 
 export function getStats(upgrades: Upgrades, grade: GradeLevel): DerivedStats {
-  const drillMs = UPGRADE_DEFS.drill.values[upgrades.drill];
-  const maxFuel = UPGRADE_DEFS.tank.values[upgrades.tank];
-  const maxCargo = UPGRADE_DEFS.cargo.values[upgrades.cargo];
-  const maxHull = UPGRADE_DEFS.hull.values[upgrades.hull];
-  const thrustSpeed = UPGRADE_DEFS.engine.values[upgrades.engine];
+  const clamp = (n: number) => Math.max(0, Math.min(MAX_UPGRADE_LEVEL, n));
+  const drillMs = UPGRADE_DEFS.drill.values[clamp(upgrades.drill)];
+  const maxFuel = UPGRADE_DEFS.tank.values[clamp(upgrades.tank)];
+  const maxCargo = UPGRADE_DEFS.cargo.values[clamp(upgrades.cargo)];
+  const maxHull = UPGRADE_DEFS.hull.values[clamp(upgrades.hull)];
+  const thrustSpeed = UPGRADE_DEFS.engine.values[clamp(upgrades.engine)];
 
   // Consommation plus douce en 1re année
   const gradeFactor = grade === '1re' ? 0.62 : 1.0;
@@ -46,8 +49,9 @@ export function getStats(upgrades: Upgrades, grade: GradeLevel): DerivedStats {
 }
 
 export function getUpgradeCost(key: UpgradeKey, currentLevel: number, grade: GradeLevel): number | null {
-  if (currentLevel >= 4) return null;
+  if (currentLevel >= MAX_UPGRADE_LEVEL) return null;
   const base = UPGRADE_DEFS[key].costs[currentLevel];
+  if (base === undefined) return null;
   return grade === '1re' ? Math.round(base * 0.7) : base;
 }
 
@@ -83,6 +87,8 @@ export function createInitialPlayer(grade: GradeLevel): PlayerState {
     dynamite: grade === '1re' ? 3 : 2,
     maxDepth: 0,
     foundCore: false,
+    relicsFound: 0,
+    rocketLaunched: false,
     facing: 1,
   };
 }
@@ -101,12 +107,8 @@ function pickMineralForRow(row: number): MineralKind | null {
   return candidates[candidates.length - 1].id;
 }
 
-export function generateWorld(): TileKind[][] {
-  const grid: TileKind[][] = Array.from({ length: WORLD_ROWS }, () =>
-    Array<TileKind>(WORLD_COLS).fill('empty')
-  );
-
-  for (let r = SURFACE_ROW + 1; r < WORLD_ROWS; r++) {
+export function fillSubsurfaceRows(grid: TileKind[][], startRow: number, endRow: number): void {
+  for (let r = startRow; r < endRow; r++) {
     let bouldersInRow = 0;
     const isDeepRock = r >= 45;
 
@@ -132,14 +134,15 @@ export function generateWorld(): TileKind[][] {
         continue;
       }
 
-      // Poches de lave dans les profondeurs (> 550m)
-      if (r > 58 && roll < 0.145) {
+      // Poches de lave dans les profondeurs (> 650m)
+      const lavaThreshold = r > 200 ? 0.17 : 0.145;
+      if (r > 68 && roll < lavaThreshold) {
         grid[r][c] = 'lava';
         continue;
       }
 
       // Minerais & gemmes (plus fréquents en profondeur !)
-      const mineralChance = r < 30 ? 0.22 : r < 80 ? 0.25 : 0.28;
+      const mineralChance = r < 40 ? 0.22 : r < 140 ? 0.26 : 0.30;
       if (Math.random() < mineralChance) {
         const mineral = pickMineralForRow(r);
         if (mineral) {
@@ -151,14 +154,44 @@ export function generateWorld(): TileKind[][] {
       grid[r][c] = isDeepRock ? 'rock' : 'dirt';
     }
   }
+}
 
-  // Place le Coffre du Noyau vers le fond (ligne 135) entouré de cristaux étoilés
-  const chestRow = WORLD_ROWS - 5;
+export function placeRelicsAndCore(grid: TileKind[][]): void {
+  // Place les 5 Reliques de la Fusée à 5 paliers de profondeur différents
+  const relicCols = [5, 16, 8, 14, Math.floor(WORLD_COLS / 2)];
+  RELIC_ROWS.forEach((row, idx) => {
+    if (row >= grid.length) return;
+    const jitter = Math.floor(Math.random() * 3) - 1;
+    const col = Math.max(3, Math.min(WORLD_COLS - 4, relicCols[idx % relicCols.length] + jitter));
+    grid[row][col] = 'rocket_relic';
+    // Dégage un petit halo de gemmes autour pour la rendre repérable
+    if (grid[row][col - 1] === 'boulder' || grid[row][col - 1] === 'lava') {
+      grid[row][col - 1] = 'dirt';
+    }
+    if (grid[row][col + 1] === 'boulder' || grid[row][col + 1] === 'lava') {
+      grid[row][col + 1] = 'dirt';
+    }
+    if (row > SURFACE_ROW + 2 && (grid[row - 1][col] === 'boulder' || grid[row - 1][col] === 'lava')) {
+      grid[row - 1][col] = 'dirt';
+    }
+  });
+
+  // Place le Coffre du Noyau tout au fond (ligne 296) entouré d'antimatière et de météorites
+  const chestRow = WORLD_ROWS - 4;
   const chestCol = Math.floor(WORLD_COLS / 2);
   grid[chestRow][chestCol] = 'core_chest';
-  grid[chestRow][chestCol - 1] = 'star_crystal';
-  grid[chestRow][chestCol + 1] = 'star_crystal';
-  grid[chestRow - 1][chestCol] = 'diamond';
+  grid[chestRow][chestCol - 1] = 'antimatter';
+  grid[chestRow][chestCol + 1] = 'antimatter';
+  grid[chestRow - 1][chestCol] = 'meteorite';
+}
+
+export function generateWorld(): TileKind[][] {
+  const grid: TileKind[][] = Array.from({ length: WORLD_ROWS }, () =>
+    Array<TileKind>(WORLD_COLS).fill('empty')
+  );
+
+  fillSubsurfaceRows(grid, SURFACE_ROW + 1, WORLD_ROWS);
+  placeRelicsAndCore(grid);
 
   return grid;
 }

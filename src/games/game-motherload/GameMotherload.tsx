@@ -20,6 +20,7 @@ import {
   MINERALS,
   SURFACE_ROW,
   TILE_SIZE,
+  TOTAL_ROCKET_RELICS,
   WORLD_COLS,
   WORLD_ROWS,
 } from './constants';
@@ -64,7 +65,7 @@ interface HelperRobot {
 const CANVAS_W = 560;
 const CANVAS_H = 380;
 
-/** Dessine un minerai détaillé (gemme facettée, pépite métallique, fossile, étoile ou coffre) */
+/** Dessine un minerai détaillé (gemme facettée, pépite métallique, fossile, étoile, relique de fusée ou coffre) */
 function drawDetailedMineral(
   ctx: CanvasRenderingContext2D,
   kind: MineralKind,
@@ -76,6 +77,39 @@ function drawDetailedMineral(
   const cx = tx + TILE_SIZE / 2;
   const cy = ty + TILE_SIZE / 2;
   const pulse = 0.75 + 0.25 * Math.sin(animTime * 4 + tx * 0.1 + ty * 0.1);
+
+  if (kind === 'rocket_relic') {
+    // Capsule Relique de Fusée avec halo cyan/or pulsant
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.28 + 0.2 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Mini fusée / module spatial doré
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(cx, ty + 6);
+    ctx.lineTo(tx + 28, ty + 22);
+    ctx.lineTo(tx + 25, ty + 32);
+    ctx.lineTo(tx + 15, ty + 32);
+    ctx.lineTo(tx + 12, ty + 22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#0284C7';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Hublot cyan lumineux
+    ctx.fillStyle = '#38BDF8';
+    ctx.beginPath();
+    ctx.arc(cx, cy + 1, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath();
+    ctx.arc(cx - 1.5, cy - 0.5, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
 
   if (kind === 'core_chest') {
     // Coffre doré royal avec serrure et halo
@@ -93,6 +127,42 @@ function drawDetailedMineral(
     ctx.fillStyle = '#FEF08A';
     ctx.beginPath();
     ctx.roundRect(tx + 16, ty + 14, 8, 9, 2);
+    ctx.fill();
+    return;
+  }
+
+  if (kind === 'antimatter') {
+    // Orbe d'antimatière rose/violet avec anneaux orbitaux
+    ctx.strokeStyle = `rgba(244, 114, 182, ${0.85 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 14, 6, animTime * 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 14, 6, -animTime * 2 + 1, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#EC4899';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx - 2, cy - 2, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
+  if (kind === 'meteorite') {
+    // Météorite ardente avec cratères lumineux
+    ctx.fillStyle = '#7C2D12';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(251, 146, 60, ${0.85 * pulse})`;
+    ctx.beginPath();
+    ctx.arc(cx - 4, cy - 3, 4, 0, Math.PI * 2);
+    ctx.arc(cx + 5, cy + 4, 3.5, 0, Math.PI * 2);
+    ctx.arc(cx + 2, cy - 6, 2.5, 0, Math.PI * 2);
     ctx.fill();
     return;
   }
@@ -137,7 +207,14 @@ function drawDetailedMineral(
     return;
   }
 
-  if (kind === 'diamond' || kind === 'emerald' || kind === 'ruby' || kind === 'amazonite') {
+  if (
+    kind === 'diamond' ||
+    kind === 'emerald' ||
+    kind === 'ruby' ||
+    kind === 'amazonite' ||
+    kind === 'sapphire' ||
+    kind === 'obsidian'
+  ) {
     // Gemme facettée brillante (losange / hexagone taillé)
     ctx.fillStyle = def.color;
     ctx.beginPath();
@@ -198,6 +275,8 @@ export function GameMotherload() {
     ...(initialSave.current?.player ?? createInitialPlayer(grade)),
     robots: initialSave.current?.player?.robots ?? 0,
     dynamite: initialSave.current?.player?.dynamite ?? (grade === '1re' ? 3 : 2),
+    relicsFound: initialSave.current?.player?.relicsFound ?? 0,
+    rocketLaunched: initialSave.current?.player?.rocketLaunched ?? false,
   });
 
   const drillRef = useRef<DrillAction | null>(null);
@@ -214,11 +293,13 @@ export function GameMotherload() {
   const nextTextIdRef = useRef(1);
   const animTimeRef = useRef(0);
   const treadPhaseRef = useRef(0);
+  const launchAnimRef = useRef<{ active: boolean; progress: number }>({ active: false, progress: 0 });
 
   const [hudPlayer, setHudPlayer] = useState<PlayerState>(() => ({ ...playerRef.current }));
   const [isShopOpen, setIsShopOpen] = useState(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [showVictoryModal, setShowVictoryModal] = useState(false);
 
   const isShopOpenRef = useRef(false);
   useEffect(() => {
@@ -393,7 +474,7 @@ export function GameMotherload() {
         const c = centerCol + dc;
         if (r <= SURFACE_ROW || r >= WORLD_ROWS || c < 0 || c >= WORLD_COLS) continue;
         const tile = world[r][c];
-        if (tile !== 'empty' && tile !== 'core_chest') {
+        if (tile !== 'empty' && tile !== 'core_chest' && tile !== 'rocket_relic') {
           world[r][c] = 'empty';
           spawnParticles(c, r, tile === 'boulder' ? '#94A3B8' : '#FB923C', 7);
           blasted++;
@@ -409,6 +490,26 @@ export function GameMotherload() {
     }
   }, [addFloatingText, playWin, spawnParticles, syncHudAndSave]);
 
+  const handleLaunchRocket = useCallback(() => {
+    const p = playerRef.current;
+    if ((p.relicsFound ?? 0) < TOTAL_ROCKET_RELICS || launchAnimRef.current.active) return;
+    p.x = 19;
+    p.y = SURFACE_ROW;
+    p.vx = 0;
+    p.vy = 0;
+    p.rocketLaunched = true;
+    p.foundCore = true;
+    launchAnimRef.current = { active: true, progress: 0 };
+    playWin();
+    showBanner('🚀 3... 2... 1... DÉCOLLAGE VERS LES ÉTOILES !');
+    try {
+      confetti({ particleCount: 160, spread: 100, origin: { y: 0.55 } });
+    } catch {
+      // Ignore confetti
+    }
+    syncHudAndSave(true);
+  }, [playWin, showBanner, syncHudAndSave]);
+
   const handleResetMine = useCallback(() => {
     playClick();
     clearMotherloadSave();
@@ -418,7 +519,9 @@ export function GameMotherload() {
     robotsRef.current = [];
     particlesRef.current = [];
     textsRef.current = [];
+    launchAnimRef.current = { active: false, progress: 0 };
     setConfirmReset(false);
+    setShowVictoryModal(false);
     showBanner('🪐 Nouvelle planète Mars générée !');
     syncHudAndSave(true);
   }, [playClick, showBanner, syncHudAndSave]);
@@ -476,7 +579,7 @@ export function GameMotherload() {
       for (let r = SURFACE_ROW + 2; r <= limit; r++) {
         for (let c = 0; c < WORLD_COLS; c++) {
           const tile = world[r][c];
-          if (isMineral(tile) && tile !== 'core_chest') {
+          if (isMineral(tile) && tile !== 'core_chest' && tile !== 'rocket_relic') {
             candidates.push({ col: c, row: r });
           }
         }
@@ -516,6 +619,27 @@ export function GameMotherload() {
       const stats = getStats(p.upgrades, gradeRef.current);
       const keys = keysRef.current;
 
+      // Animation de décollage de la fusée
+      if (launchAnimRef.current.active) {
+        launchAnimRef.current.progress += dt * 0.55;
+        if (Math.random() < 0.85) {
+          particlesRef.current.push({
+            x: 19.6 * TILE_SIZE + (Math.random() - 0.5) * 26,
+            y: (SURFACE_ROW + 0.8) * TILE_SIZE - launchAnimRef.current.progress * 210,
+            vx: (Math.random() - 0.5) * 90,
+            vy: 120 + Math.random() * 100,
+            color: Math.random() < 0.5 ? '#FB923C' : '#FACC15',
+            size: 5 + Math.random() * 5,
+            life: 0,
+            maxLife: 0.45,
+          });
+        }
+        if (launchAnimRef.current.progress >= 1.25) {
+          launchAnimRef.current.active = false;
+          setShowVictoryModal(true);
+        }
+      }
+
       // Synchronise le nombre de robots actifs avec player.robots
       const desiredRobots = p.robots ?? 0;
       while (robotsRef.current.length < desiredRobots) {
@@ -539,7 +663,7 @@ export function GameMotherload() {
           const speed = 4.6;
           if (bot.state === 'seeking') {
             const tile = world[bot.targetRow]?.[bot.targetCol];
-            if (!tile || !isMineral(tile) || tile === 'core_chest') {
+            if (!tile || !isMineral(tile) || tile === 'core_chest' || tile === 'rocket_relic') {
               const target = findMineralTargetForRobot(maxRobotRow);
               if (target) {
                 bot.targetCol = target.col;
@@ -565,7 +689,7 @@ export function GameMotherload() {
             }
             if (bot.miningTimer <= 0) {
               const tile = world[bot.targetRow]?.[bot.targetCol];
-              if (tile && isMineral(tile) && tile !== 'core_chest') {
+              if (tile && isMineral(tile) && tile !== 'core_chest' && tile !== 'rocket_relic') {
                 bot.carrying = tile;
                 world[bot.targetRow][bot.targetCol] = 'empty';
                 spawnParticles(bot.targetCol, bot.targetRow, MINERALS[tile].color, 8);
@@ -641,12 +765,33 @@ export function GameMotherload() {
             } else if (isMineral(dugTile)) {
               const def = MINERALS[dugTile];
               const currentCargo = getCargoCount(p.cargo);
-              if (dugTile === 'core_chest') {
+              if (dugTile === 'rocket_relic') {
+                p.relicsFound = Math.min(TOTAL_ROCKET_RELICS, (p.relicsFound ?? 0) + 1);
+                p.money += def.value;
+                spawnParticles(d.targetCol, d.targetRow, '#38BDF8', 26);
+                addFloatingText(
+                  p.x,
+                  p.y - 0.5,
+                  `🚀 RELIQUE ${p.relicsFound}/${TOTAL_ROCKET_RELICS} (+${def.value}$)`,
+                  '#38BDF8'
+                );
+                showBanner(
+                  p.relicsFound >= TOTAL_ROCKET_RELICS
+                    ? '🚀 5/5 RELIQUES ! Remonte à la surface pour faire décoller la Fusée !'
+                    : `🚀 Relique de Fusée ${p.relicsFound}/${TOTAL_ROCKET_RELICS} trouvée (+${def.value} $) !`
+                );
+                playWin();
+                try {
+                  confetti({ particleCount: 95, spread: 80, origin: { y: 0.55 } });
+                } catch {
+                  // Ignore confetti
+                }
+              } else if (dugTile === 'core_chest') {
                 p.money += def.value;
                 p.foundCore = true;
                 spawnParticles(d.targetCol, d.targetRow, '#FACC15', 28);
                 addFloatingText(p.x, p.y - 0.5, `👑 COFFRE +${def.value}$ !`, '#FDE047');
-                showBanner('👑 INCROYABLE ! Tu as découvert le Coffre du Noyau (+25 000 $) !');
+                showBanner(`👑 INCROYABLE ! Tu as découvert le Coffre du Noyau (+${def.value.toLocaleString('fr-CA')} $) !`);
                 playWin();
                 try {
                   confetti({ particleCount: 130, spread: 90, origin: { y: 0.5 } });
@@ -865,9 +1010,9 @@ export function GameMotherload() {
           }
 
           const stations = [
-            { col: 3, label: '⛽ ESSENCE', color: '#EF4444' },
-            { col: 10, label: '💰 VENTE', color: '#F59E0B' },
-            { col: 17, label: '🛠️ ATELIER', color: '#3B82F6' },
+            { col: 2, label: '⛽ ESSENCE', color: '#EF4444' },
+            { col: 8, label: '💰 VENTE', color: '#F59E0B' },
+            { col: 13.5, label: '🛠️ ATELIER', color: '#3B82F6' },
           ];
           stations.forEach((st) => {
             const sx = st.col * TILE_SIZE;
@@ -883,6 +1028,106 @@ export function GameMotherload() {
             ctx.fillStyle = '#334155';
             ctx.fillRect(sx + 38, sy + 32, 20, 24);
           });
+
+          // 🚀 Pas de tir de la Fusée Spatiale (se construit avec les 5 Reliques !)
+          const padX = 18.8 * TILE_SIZE;
+          const relics = p.relicsFound ?? 0;
+          const liftY = launchAnimRef.current.active ? launchAnimRef.current.progress * 210 : 0;
+
+          // Socle gris du pas de tir
+          ctx.fillStyle = '#475569';
+          ctx.fillRect(padX - 4, surfaceY - 8, 64, 8);
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(padX, surfaceY - 10, 56, 3);
+
+          const rcx = padX + 28;
+          const rBaseY = surfaceY - 10 - liftY;
+
+          // Flamme géante pendant le décollage
+          if (launchAnimRef.current.active) {
+            const fh = 28 + Math.sin(animTimeRef.current * 40) * 10;
+            ctx.fillStyle = '#F97316';
+            ctx.beginPath();
+            ctx.moveTo(rcx - 12, rBaseY);
+            ctx.lineTo(rcx + 12, rBaseY);
+            ctx.lineTo(rcx, rBaseY + fh);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#FEF08A';
+            ctx.beginPath();
+            ctx.moveTo(rcx - 6, rBaseY);
+            ctx.lineTo(rcx + 6, rBaseY);
+            ctx.lineTo(rcx, rBaseY + fh * 0.65);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Étape 1 : Tuyère & réacteurs
+          if (relics >= 1) {
+            ctx.fillStyle = '#64748B';
+            ctx.beginPath();
+            ctx.moveTo(rcx - 10, rBaseY);
+            ctx.lineTo(rcx + 10, rBaseY);
+            ctx.lineTo(rcx + 7, rBaseY - 10);
+            ctx.lineTo(rcx - 7, rBaseY - 10);
+            ctx.closePath();
+            ctx.fill();
+          }
+          // Étape 2 : Corps inférieur + ailerons
+          if (relics >= 2) {
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.moveTo(rcx - 11, rBaseY - 10);
+            ctx.lineTo(rcx - 22, rBaseY - 2);
+            ctx.lineTo(rcx - 11, rBaseY - 24);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(rcx + 11, rBaseY - 10);
+            ctx.lineTo(rcx + 22, rBaseY - 2);
+            ctx.lineTo(rcx + 11, rBaseY - 24);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#F8FAFC';
+            ctx.fillRect(rcx - 11, rBaseY - 30, 22, 20);
+          }
+          // Étape 3 : Corps supérieur
+          if (relics >= 3) {
+            ctx.fillStyle = '#E2E8F0';
+            ctx.fillRect(rcx - 11, rBaseY - 52, 22, 22);
+            ctx.fillStyle = '#EF4444';
+            ctx.fillRect(rcx - 11, rBaseY - 34, 22, 5);
+          }
+          // Étape 4 : Hublot lumineux
+          if (relics >= 4) {
+            ctx.fillStyle = '#38BDF8';
+            ctx.beginPath();
+            ctx.arc(rcx, rBaseY - 43, 6, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#0284C7';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          // Étape 5 : Coiffe pointue + halo prêt au décollage
+          if (relics >= 5) {
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            ctx.moveTo(rcx - 11, rBaseY - 52);
+            ctx.lineTo(rcx + 11, rBaseY - 52);
+            ctx.lineTo(rcx, rBaseY - 70);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = 'bold 10px Nunito, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(
+            relics >= TOTAL_ROCKET_RELICS ? '🚀 PRÊTE !' : `🚀 ${relics}/${TOTAL_ROCKET_RELICS}`,
+            rcx,
+            surfaceY - 76
+          );
         }
 
         // Tuiles visibles avec minerais détaillés
@@ -899,7 +1144,7 @@ export function GameMotherload() {
 
             if (tile === 'empty') {
               if (r > SURFACE_ROW) {
-                ctx.fillStyle = '#2B1710';
+                ctx.fillStyle = r >= 250 ? '#110E28' : '#2B1710';
                 ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
               }
               continue;
@@ -932,7 +1177,17 @@ export function GameMotherload() {
             }
 
             const baseColor =
-              r < 28 ? '#B45309' : r < 65 ? '#9A3412' : r < 105 ? '#572416' : '#3B1528';
+              r < 40
+                ? '#B45309'
+                : r < 90
+                ? '#9A3412'
+                : r < 150
+                ? '#572416'
+                : r < 210
+                ? '#3B1528'
+                : r < 260
+                ? '#450A0A'
+                : '#1E1B4B';
             ctx.fillStyle = baseColor;
             ctx.fillRect(tx, ty, TILE_SIZE, TILE_SIZE);
             ctx.strokeStyle = 'rgba(0,0,0,0.16)';
@@ -1132,7 +1387,16 @@ export function GameMotherload() {
             const cc = pCol + dc;
             if (rr < 0 || rr >= WORLD_ROWS || cc < 0 || cc >= WORLD_COLS) continue;
             const tile = world[rr][cc];
-            if (isMineral(tile)) {
+            if (tile === 'rocket_relic') {
+              const blink = Math.sin(animTimeRef.current * 10) > 0;
+              ctx.fillStyle = blink ? '#FEF08A' : '#38BDF8';
+              ctx.fillRect(
+                rx + 4 + (dc + scanRadius) * cellPx,
+                ry + 4 + (dr + scanRadius) * cellPx,
+                Math.max(4.5, cellPx * 1.4),
+                Math.max(4.5, cellPx * 1.4)
+              );
+            } else if (isMineral(tile)) {
               ctx.fillStyle = MINERALS[tile].color;
               ctx.fillRect(
                 rx + 5 + (dc + scanRadius) * cellPx,
@@ -1184,6 +1448,8 @@ export function GameMotherload() {
   const atSurface = hudPlayer.y <= SURFACE_ROW + 0.35;
   const cargoCount = getCargoCount(hudPlayer.cargo);
   const cargoVal = getCargoValue(hudPlayer.cargo);
+  const relicsFound = hudPlayer.relicsFound ?? 0;
+  const rocketReady = relicsFound >= TOTAL_ROCKET_RELICS;
 
   const fuelPct = Math.round((hudPlayer.fuel / stats.maxFuel) * 100);
   const hullPct = Math.round((hudPlayer.hull / stats.maxHull) * 100);
@@ -1213,11 +1479,20 @@ export function GameMotherload() {
             ⛏️ Mini-Motherload
           </h2>
           <p className="text-xs font-bold text-amber-800/70">
-            Creuse sur Mars, achète des robots mineurs à l'Atelier et trouve le Coffre du Noyau !
+            Creuse jusqu’à 3 000 m, trouve les 5 Reliques de Fusée et décolle de Mars !
           </p>
         </div>
 
         <div className="flex items-center gap-2">
+          <span
+            className={`rounded-full px-3 py-1 font-display text-xs font-bold border-2 ${
+              rocketReady
+                ? 'bg-emerald-100 text-emerald-900 border-emerald-400 animate-pulse'
+                : 'bg-sky-100 text-sky-900 border-sky-300'
+            }`}
+          >
+            🚀 Fusée : {relicsFound}/{TOTAL_ROCKET_RELICS}
+          </span>
           <GradeBadgeToggle />
           <button
             type="button"
@@ -1244,7 +1519,9 @@ export function GameMotherload() {
           <span className="text-[10px] font-bold uppercase text-amber-200/80">
             Argent {(hudPlayer.robots ?? 0) > 0 ? `· 🤖×${hudPlayer.robots}` : ''}
           </span>
-          <span className="font-display text-base font-bold text-amber-300">{hudPlayer.money} $</span>
+          <span className="font-display text-base font-bold text-amber-300">
+            {hudPlayer.money.toLocaleString('fr-CA')} $
+          </span>
         </div>
 
         <div className="flex flex-col justify-center rounded-xl bg-white/10 px-2.5 py-1">
@@ -1307,8 +1584,19 @@ export function GameMotherload() {
         )}
       </div>
 
-      {/* Boutons d'action de surface + Téléporteur */}
+      {/* Boutons d'action de surface + Téléporteur + Décollage Fusée */}
       <div className="flex w-full flex-wrap items-center justify-center gap-2">
+        {rocketReady && (
+          <button
+            type="button"
+            disabled={!atSurface}
+            onClick={handleLaunchRocket}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-400 via-teal-500 to-sky-500 px-4 font-display text-sm font-bold text-white shadow-md hover:brightness-110 disabled:opacity-45 active:scale-95 transition animate-bounce"
+          >
+            🚀 Décoller la Fusée !
+          </button>
+        )}
+
         <button
           type="button"
           disabled={!atSurface}
@@ -1326,7 +1614,7 @@ export function GameMotherload() {
           className="flex h-11 items-center gap-1.5 rounded-2xl bg-amber-400 px-3.5 font-display text-sm font-bold text-amber-950 shadow-sm hover:brightness-105 disabled:opacity-40 active:scale-95 transition"
         >
           <Coins className="h-4 w-4" />
-          Vendre {cargoVal > 0 ? `(+${cargoVal}$)` : ''}
+          Vendre {cargoVal > 0 ? `(+${cargoVal.toLocaleString('fr-CA')}$)` : ''}
         </button>
 
         <button
@@ -1424,6 +1712,41 @@ export function GameMotherload() {
         onBuyRobot={handleBuyRobot}
         onBuyDynamite={handleBuyDynamite}
       />
+
+      {/* Modale Victoire : Décollage de la Fusée */}
+      {showVictoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-3xl bg-[#FFFDF9] p-6 text-center shadow-2xl border-4 border-emerald-400">
+            <span className="text-6xl block">🚀🌟</span>
+            <h3 className="mt-2 font-display text-3xl font-bold text-emerald-950">
+              MISSION ACCOMPLIE !
+            </h3>
+            <p className="mt-2 text-sm font-bold text-amber-900/80">
+              Bravo Champion ! Tu as retrouvé les 5 Reliques, construit la Fusée Spatiale et quitté la planète Mars !
+            </p>
+            <div className="mt-4 grid grid-cols-2 gap-2 rounded-2xl bg-amber-50 p-3 border border-amber-200 text-xs font-bold text-amber-950">
+              <div>⬇️ Record : {hudPlayer.maxDepth} m</div>
+              <div>💰 Fortune : {hudPlayer.money.toLocaleString('fr-CA')} $</div>
+            </div>
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowVictoryModal(false)}
+                className="h-11 flex-1 rounded-2xl bg-sky-100 font-display text-sm font-bold text-sky-900 hover:bg-sky-200"
+              >
+                Continuer à miner
+              </button>
+              <button
+                type="button"
+                onClick={handleResetMine}
+                className="h-11 flex-1 rounded-2xl bg-gradient-to-r from-emerald-400 to-teal-500 font-display text-sm font-bold text-white shadow-sm"
+              >
+                🪐 Nouvelle planète
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Confirmation nouvelle mine */}
       {confirmReset && (

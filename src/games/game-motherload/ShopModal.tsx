@@ -2,9 +2,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { GradeLevel } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
-import { DYNAMITE_COST, MAX_ROBOTS, TELEPORTER_COST, UPGRADE_DEFS, UPGRADE_KEYS } from './constants';
+import { DYNAMITE_COST, MAX_ROBOTS, MAX_UPGRADE_LEVEL, TELEPORTER_COST, UPGRADE_DEFS, UPGRADE_KEYS } from './constants';
 import type { PlayerState, UpgradeKey } from './types';
 import { getRobotCost, getStats, getUpgradeCost } from './world';
+
+const fmtMoney = (n: number) => n.toLocaleString('fr-CA');
 
 interface ShopModalProps {
   isOpen: boolean;
@@ -37,6 +39,7 @@ export function ShopModal({
   const dynamiteCost = grade === '1re' ? Math.round(DYNAMITE_COST * 0.6) : DYNAMITE_COST;
   const robotCount = player.robots ?? 0;
   const robotCost = getRobotCost(robotCount, grade);
+  const levelPips = Array.from({ length: MAX_UPGRADE_LEVEL + 1 }, (_, i) => i);
 
   return (
     <AnimatePresence>
@@ -70,14 +73,14 @@ export function ShopModal({
                     Atelier de Mars
                   </h3>
                   <p className="text-xs font-bold text-amber-800/75">
-                    Améliore ta foreuse pour atteindre le Coffre du Noyau !
+                    Améliore ta foreuse jusqu’au niveau 9 pour trouver les 5 Reliques de la Fusée !
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
                 <span className="rounded-2xl bg-amber-100 px-3.5 py-1.5 font-display text-lg font-bold text-amber-950 border border-amber-300">
-                  💰 {player.money} $
+                  💰 {fmtMoney(player.money)} $
                 </span>
                 <button
                   type="button"
@@ -95,7 +98,7 @@ export function ShopModal({
 
             {/* Contenu scrollable */}
             <div className="mt-4 flex-1 overflow-y-auto space-y-3 pr-1">
-              {/* 5 améliorations */}
+              {/* 5 améliorations (9 niveaux chacune) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {UPGRADE_KEYS.map((key) => {
                   const def = UPGRADE_DEFS[key];
@@ -113,9 +116,14 @@ export function ShopModal({
                         <div className="flex items-center gap-2">
                           <span className="text-2xl">{def.icon}</span>
                           <div>
-                            <p className="font-display text-base font-bold text-amber-950">
-                              {def.name}
-                            </p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-display text-base font-bold text-amber-950">
+                                {def.name}
+                              </p>
+                              <span className="rounded-full bg-amber-200/80 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
+                                Niv. {level + 1}/{MAX_UPGRADE_LEVEL + 1}
+                              </span>
+                            </div>
                             <p className="text-[11px] font-semibold text-amber-900/70">
                               {def.description}
                             </p>
@@ -123,13 +131,17 @@ export function ShopModal({
                         </div>
                       </div>
 
-                      {/* 5 niveaux visuels */}
+                      {/* 9 niveaux visuels */}
                       <div className="flex items-center gap-1">
-                        {[0, 1, 2, 3, 4].map((pip) => (
+                        {levelPips.map((pip) => (
                           <span
                             key={pip}
-                            className={`h-2.5 flex-1 rounded-full ${
-                              pip <= level ? 'bg-orange-500' : 'bg-amber-200'
+                            className={`h-2 flex-1 rounded-full ${
+                              pip <= level
+                                ? pip >= 7
+                                  ? 'bg-purple-500'
+                                  : 'bg-orange-500'
+                                : 'bg-amber-200'
                             }`}
                           />
                         ))}
@@ -147,7 +159,7 @@ export function ShopModal({
                             : 'bg-stone-200 text-stone-400 cursor-not-allowed'
                         }`}
                       >
-                        {isMax ? '✨ Niveau MAX' : `Améliorer · ${cost} $`}
+                        {isMax ? '✨ Niveau MAX' : `Améliorer · ${fmtMoney(cost)} $`}
                       </button>
                     </div>
                   );
@@ -238,7 +250,7 @@ export function ShopModal({
                       : 'bg-stone-200 text-stone-400 cursor-not-allowed'
                   }`}
                 >
-                  {robotCost === null ? '✨ Équipe complète' : `Acheter · ${robotCost} $`}
+                  {robotCost === null ? '✨ Équipe complète' : `Acheter · ${fmtMoney(robotCost)} $`}
                 </button>
               </div>
 

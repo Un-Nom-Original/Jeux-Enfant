@@ -15,6 +15,11 @@ export type TileKind =
   | 'diamond'
   | 'amazonite'
   | 'star_crystal'
+  | 'sapphire'
+  | 'obsidian'
+  | 'meteorite'
+  | 'antimatter'
+  | 'rocket_relic'
   | 'core_chest';
 
 export type MineralKind = Exclude<TileKind, 'empty' | 'dirt' | 'rock' | 'boulder' | 'lava'>;
@@ -46,10 +51,10 @@ export interface UpgradeDef {
   name: string;
   icon: string;
   description: string;
-  /** Coûts pour passer aux niveaux 1, 2, 3, 4 */
-  costs: [number, number, number, number];
-  /** Valeurs de performance aux niveaux 0..4 */
-  values: [number, number, number, number, number];
+  /** Coûts pour passer aux niveaux suivants (1..MAX_UPGRADE_LEVEL) */
+  costs: number[];
+  /** Valeurs de performance aux niveaux 0..MAX_UPGRADE_LEVEL */
+  values: number[];
   unit: string;
 }
 
@@ -69,6 +74,8 @@ export interface PlayerState {
   dynamite: number;
   maxDepth: number;
   foundCore: boolean;
+  relicsFound: number;
+  rocketLaunched: boolean;
   facing: -1 | 1;
 }
 
