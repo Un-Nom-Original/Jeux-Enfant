@@ -66,6 +66,7 @@ export interface PlayerState {
   upgrades: Upgrades;
   teleporters: number;
   robots: number;
+  dynamite: number;
   maxDepth: number;
   foundCore: boolean;
   facing: -1 | 1;

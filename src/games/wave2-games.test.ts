@@ -6,6 +6,7 @@ import { generateCrocodileQuestion } from './game-crocodile/generator';
 import { generateShopItem } from './game-shop/items';
 import { generateMaze } from './game-maze/generator';
 import { generateBattleshipBoard } from './game-battleship/engine';
+import { makeSmartDistractors, parseDictationInput } from '../utils/customWords';
 
 describe('Vague 2 — 11 nouveaux jeux (1re & 3e année)', () => {
   it('fournit des phrases et des tris de mots pour 1re et 3e année', () => {
@@ -86,5 +87,15 @@ describe('Vague 2 — 11 nouveaux jeux (1re & 3e année)', () => {
       expect(unique.size).toBe(allCells.length);
       expect(b.ships.length).toBe(grade === '1re' ? 3 : 4);
     }
+  });
+
+  it('parse les mots de dictée et génère des pièges orthographiques distincts', () => {
+    const parsed = parseDictationInput('château, éléphant;\npapillon, a');
+    expect(parsed).toEqual(['CHÂTEAU', 'ÉLÉPHANT', 'PAPILLON']);
+
+    const [d1, d2] = makeSmartDistractors('ÉLÉPHANT');
+    expect(d1).not.toBe('ÉLÉPHANT');
+    expect(d2).not.toBe('ÉLÉPHANT');
+    expect(d1).not.toBe(d2);
   });
 });

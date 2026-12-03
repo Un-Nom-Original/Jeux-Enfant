@@ -1,5 +1,6 @@
 import type { GradeLevel } from '../../context/GradeContext';
 import {
+  DYNAMITE_COST,
   isMineral,
   MAX_ROBOTS,
   MINERAL_LIST,
@@ -79,6 +80,7 @@ export function createInitialPlayer(grade: GradeLevel): PlayerState {
     upgrades,
     teleporters: grade === '1re' ? 2 : 1,
     robots: 0,
+    dynamite: grade === '1re' ? 3 : 2,
     maxDepth: 0,
     foundCore: false,
     facing: 1,
@@ -230,5 +232,15 @@ export function buyHelperRobot(player: PlayerState, grade: GradeLevel): PlayerSt
     ...player,
     money: player.money - cost,
     robots: current + 1,
+  };
+}
+
+export function buyDynamite(player: PlayerState, grade: GradeLevel): PlayerState | null {
+  const cost = grade === '1re' ? Math.round(DYNAMITE_COST * 0.6) : DYNAMITE_COST;
+  if (player.money < cost) return null;
+  return {
+    ...player,
+    money: player.money - cost,
+    dynamite: (player.dynamite ?? 0) + 1,
   };
 }

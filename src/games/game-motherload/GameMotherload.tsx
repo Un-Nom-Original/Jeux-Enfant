@@ -27,6 +27,7 @@ import { ShopModal } from './ShopModal';
 import { clearMotherloadSave, loadMotherload, saveMotherload } from './storage';
 import type { FloatingText, MineralKind, Particle, PlayerState, TileKind, UpgradeKey } from './types';
 import {
+  buyDynamite,
   buyHelperRobot,
   buyPlayerUpgrade,
   buyTeleporter,
@@ -196,6 +197,7 @@ export function GameMotherload() {
   const playerRef = useRef<PlayerState>({
     ...(initialSave.current?.player ?? createInitialPlayer(grade)),
     robots: initialSave.current?.player?.robots ?? 0,
+    dynamite: initialSave.current?.player?.dynamite ?? (grade === '1re' ? 3 : 2),
   });
 
   const drillRef = useRef<DrillAction | null>(null);
@@ -368,6 +370,44 @@ export function GameMotherload() {
     showBanner('🤖 Nouveau Robot Mineur déployé ! Il part chercher des minerais !');
     syncHudAndSave(true);
   }, [playWin, showBanner, syncHudAndSave]);
+
+  const handleBuyDynamite = useCallback(() => {
+    const updated = buyDynamite(playerRef.current, gradeRef.current);
+    if (!updated) return;
+    playerRef.current = updated;
+    playMerge(64);
+    syncHudAndSave(true);
+  }, [playMerge, syncHudAndSave]);
+
+  const handleUseDynamite = useCallback(() => {
+    const p = playerRef.current;
+    if ((p.dynamite ?? 0) <= 0 || p.y <= SURFACE_ROW + 0.1) return;
+    const centerCol = Math.round(p.x);
+    const centerRow = Math.round(p.y);
+    const world = worldRef.current;
+    let blasted = 0;
+
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        const r = centerRow + dr;
+        const c = centerCol + dc;
+        if (r <= SURFACE_ROW || r >= WORLD_ROWS || c < 0 || c >= WORLD_COLS) continue;
+        const tile = world[r][c];
+        if (tile !== 'empty' && tile !== 'core_chest') {
+          world[r][c] = 'empty';
+          spawnParticles(c, r, tile === 'boulder' ? '#94A3B8' : '#FB923C', 7);
+          blasted++;
+        }
+      }
+    }
+
+    if (blasted > 0) {
+      p.dynamite = (p.dynamite ?? 1) - 1;
+      addFloatingText(p.x, p.y - 0.5, '💥 BOUM !', '#FB923C');
+      playWin();
+      syncHudAndSave(true);
+    }
+  }, [addFloatingText, playWin, spawnParticles, syncHudAndSave]);
 
   const handleResetMine = useCallback(() => {
     playClick();
@@ -1068,6 +1108,54 @@ export function GameMotherload() {
         ctx.globalAlpha = 1;
 
         ctx.restore();
+
+        // 📡 Mini-Radar à gemmes (en haut à droite du Canvas)
+        const radarW = 78;
+        const radarH = 78;
+        const rx = CANVAS_W - radarW - 10;
+        const ry = 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+        ctx.beginPath();
+        ctx.roundRect(rx, ry, radarW, radarH, 10);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const pCol = Math.round(p.x);
+        const pRow = Math.round(p.y);
+        const scanRadius = 9;
+        const cellPx = (radarW - 10) / (scanRadius * 2 + 1);
+        for (let dr = -scanRadius; dr <= scanRadius; dr++) {
+          for (let dc = -scanRadius; dc <= scanRadius; dc++) {
+            const rr = pRow + dr;
+            const cc = pCol + dc;
+            if (rr < 0 || rr >= WORLD_ROWS || cc < 0 || cc >= WORLD_COLS) continue;
+            const tile = world[rr][cc];
+            if (isMineral(tile)) {
+              ctx.fillStyle = MINERALS[tile].color;
+              ctx.fillRect(
+                rx + 5 + (dc + scanRadius) * cellPx,
+                ry + 5 + (dr + scanRadius) * cellPx,
+                Math.max(2.5, cellPx),
+                Math.max(2.5, cellPx)
+              );
+            } else if (tile === 'lava') {
+              ctx.fillStyle = '#EA580C';
+              ctx.fillRect(
+                rx + 5 + (dc + scanRadius) * cellPx,
+                ry + 5 + (dr + scanRadius) * cellPx,
+                Math.max(2, cellPx * 0.8),
+                Math.max(2, cellPx * 0.8)
+              );
+            }
+          }
+        }
+        // Position du joueur au centre du radar
+        ctx.fillStyle = '#FFFFFF';
+        ctx.beginPath();
+        ctx.arc(rx + radarW / 2, ry + radarH / 2, 3, 0, Math.PI * 2);
+        ctx.fill();
       }
 
       hudTimer += dt;
@@ -1256,6 +1344,15 @@ export function GameMotherload() {
 
         <button
           type="button"
+          disabled={atSurface || (hudPlayer.dynamite ?? 0) <= 0}
+          onClick={handleUseDynamite}
+          className="flex h-11 items-center gap-1.5 rounded-2xl bg-orange-500 px-3.5 font-display text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-40 active:scale-95 transition"
+        >
+          🧨 Dynamite ({hudPlayer.dynamite ?? 0})
+        </button>
+
+        <button
+          type="button"
           disabled={atSurface || hudPlayer.teleporters <= 0}
           onClick={handleTeleport}
           className="flex h-11 items-center gap-1.5 rounded-2xl bg-purple-500 px-3.5 font-display text-sm font-bold text-white shadow-sm hover:brightness-105 disabled:opacity-40 active:scale-95 transition"
@@ -1325,6 +1422,7 @@ export function GameMotherload() {
         onRepairHull={handleRepairHull}
         onBuyTeleporter={handleBuyTeleporter}
         onBuyRobot={handleBuyRobot}
+        onBuyDynamite={handleBuyDynamite}
       />
 
       {/* Confirmation nouvelle mine */}

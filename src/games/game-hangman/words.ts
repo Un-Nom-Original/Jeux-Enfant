@@ -1,4 +1,5 @@
 import type { GradeLevel } from '../../context/GradeContext';
+import { getActiveDictationEntries } from '../../utils/customWords';
 
 export interface WordEntry {
   word: string;
@@ -100,5 +101,9 @@ export const WORDS_GRADE_3: WordEntry[] = [
 ];
 
 export function getWordsForGrade(grade: GradeLevel): WordEntry[] {
+  const custom = getActiveDictationEntries();
+  if (custom && custom.length > 0) {
+    return custom;
+  }
   return grade === '1re' ? WORDS_GRADE_1 : WORDS_GRADE_3;
 }

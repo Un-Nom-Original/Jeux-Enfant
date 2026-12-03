@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Bot, ShieldCheck, Sparkles, X } from 'lucide-react';
 import type { GradeLevel } from '../../context/GradeContext';
 import { useSound } from '../../context/SoundContext';
-import { MAX_ROBOTS, TELEPORTER_COST, UPGRADE_DEFS, UPGRADE_KEYS } from './constants';
+import { DYNAMITE_COST, MAX_ROBOTS, TELEPORTER_COST, UPGRADE_DEFS, UPGRADE_KEYS } from './constants';
 import type { PlayerState, UpgradeKey } from './types';
 import { getRobotCost, getStats, getUpgradeCost } from './world';
 
@@ -15,6 +15,7 @@ interface ShopModalProps {
   onRepairHull: () => void;
   onBuyTeleporter: () => void;
   onBuyRobot: () => void;
+  onBuyDynamite: () => void;
 }
 
 export function ShopModal({
@@ -26,12 +27,14 @@ export function ShopModal({
   onRepairHull,
   onBuyTeleporter,
   onBuyRobot,
+  onBuyDynamite,
 }: ShopModalProps) {
   const { playClick } = useSound();
   const stats = getStats(player.upgrades, grade);
   const hullMissing = Math.max(0, Math.ceil(stats.maxHull - player.hull));
   const repairCost = Math.max(0, Math.round(hullMissing * (grade === '1re' ? 1 : 2)));
   const teleportCost = grade === '1re' ? Math.round(TELEPORTER_COST * 0.6) : TELEPORTER_COST;
+  const dynamiteCost = grade === '1re' ? Math.round(DYNAMITE_COST * 0.6) : DYNAMITE_COST;
   const robotCount = player.robots ?? 0;
   const robotCost = getRobotCost(robotCount, grade);
 
@@ -236,6 +239,33 @@ export function ShopModal({
                   }`}
                 >
                   {robotCost === null ? '✨ Équipe complète' : `Acheter · ${robotCost} $`}
+                </button>
+              </div>
+
+              {/* Dynamite */}
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-rose-50 p-3.5 border-2 border-rose-200">
+                <div className="flex items-center gap-2.5">
+                  <span className="text-3xl">🧨</span>
+                  <div>
+                    <p className="font-display text-sm font-bold text-rose-950">
+                      Dynamite ({player.dynamite ?? 0})
+                    </p>
+                    <p className="text-[11px] font-bold text-rose-800/75">
+                      Explose les rochers indestructibles autour de toi !
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={player.money < dynamiteCost}
+                  onClick={onBuyDynamite}
+                  className={`h-11 shrink-0 rounded-xl px-4 font-display text-sm font-bold transition active:scale-95 ${
+                    player.money >= dynamiteCost
+                      ? 'bg-rose-500 text-white hover:bg-rose-600'
+                      : 'bg-stone-200 text-stone-400 cursor-not-allowed'
+                  }`}
+                >
+                  +1 · {dynamiteCost} $
                 </button>
               </div>
             </div>

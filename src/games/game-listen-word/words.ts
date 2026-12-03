@@ -1,4 +1,5 @@
 import type { GradeLevel } from '../../context/GradeContext';
+import { loadDictationConfig, makeSmartDistractors } from '../../utils/customWords';
 
 export interface ListenWordQuestion {
   target: string;
@@ -76,12 +77,23 @@ function shuffle3(items: [string, string, string]): [string, string, string] {
 }
 
 export function generateListenRound(grade: GradeLevel, count = 10): ListenWordQuestion[] {
-  const bank = grade === '1re' ? [...LISTEN_GRADE_1] : [...LISTEN_GRADE_3];
+  const custom = loadDictationConfig();
+  const bank: ListenItem[] =
+    custom.enabled && custom.words.length > 0
+      ? custom.words.map((word) => ({
+          target: word,
+          emoji: '📚',
+          distractors: makeSmartDistractors(word),
+        }))
+      : grade === '1re'
+      ? [...LISTEN_GRADE_1]
+      : [...LISTEN_GRADE_3];
+
   for (let i = bank.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [bank[i], bank[j]] = [bank[j], bank[i]];
   }
-  return bank.slice(0, count).map((item) => ({
+  return bank.slice(0, Math.min(count, bank.length)).map((item) => ({
     target: item.target,
     emoji: item.emoji,
     choices: shuffle3([item.target, item.distractors[0], item.distractors[1]]),

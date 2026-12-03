@@ -1,37 +1,58 @@
 import { useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Eraser, Palette, Trash2, Undo2 } from 'lucide-react';
+import { Eraser, Palette, Save, Trash2, Undo2 } from 'lucide-react';
 import { useSound } from '../../context/SoundContext';
 import { PALETTE_KEYS, PIXEL_PALETTE, PIXEL_TEMPLATES } from './templates';
 
-const SIZE = 8;
+const GALLERY_KEY = 'jeux-enfant:pixel-art:gallery:v1';
 
-function emptyGrid(): string[][] {
-  return Array.from({ length: SIZE }, () => Array<string>(SIZE).fill('.'));
+interface SavedArtwork {
+  id: number;
+  size: 8 | 12;
+  grid: string[][];
+}
+
+function emptyGrid(size: 8 | 12): string[][] {
+  return Array.from({ length: size }, () => Array<string>(size).fill('.'));
 }
 
 function cloneGrid(g: string[][]): string[][] {
   return g.map((r) => [...r]);
 }
 
+function loadGallery(): SavedArtwork[] {
+  try {
+    const raw = localStorage.getItem(GALLERY_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function GamePixelArt() {
   const { playClick, playMerge, playWin } = useSound();
 
   const [mode, setMode] = useState<'template' | 'free'>('template');
+  const [freeSize, setFreeSize] = useState<8 | 12>(8);
   const [templateIdx, setTemplateIdx] = useState(0);
-  const [grid, setGrid] = useState<string[][]>(() => emptyGrid());
+  const [grid, setGrid] = useState<string[][]>(() => emptyGrid(8));
   const [history, setHistory] = useState<string[][][]>([]);
   const [selectedColor, setSelectedColor] = useState<string>('R');
   const [isPainting, setIsPainting] = useState(false);
   const [celebrated, setCelebrated] = useState(false);
+  const [gallery, setGallery] = useState<SavedArtwork[]>(() => loadGallery());
+  const [savedNotice, setSavedNotice] = useState(false);
 
+  const activeSize: 8 | 12 = mode === 'template' ? 8 : freeSize;
   const template = PIXEL_TEMPLATES[templateIdx];
 
   const countProgress = (currentGrid: string[][]): { matched: number; total: number } => {
+    if (currentGrid.length !== 8) return { matched: 0, total: 1 };
     let matched = 0;
     let total = 0;
-    for (let r = 0; r < SIZE; r++) {
-      for (let c = 0; c < SIZE; c++) {
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
         const expected = template.rows[r][c];
         if (expected !== '.') {
           total++;
@@ -78,6 +99,35 @@ export function GamePixelArt() {
     setCelebrated(false);
   };
 
+  const handleSaveToGallery = () => {
+    playWin();
+    const artwork: SavedArtwork = {
+      id: Date.now(),
+      size: activeSize,
+      grid: cloneGrid(grid),
+    };
+    const nextGallery = [artwork, ...gallery].slice(0, 8);
+    setGallery(nextGallery);
+    try {
+      localStorage.setItem(GALLERY_KEY, JSON.stringify(nextGallery));
+    } catch {
+      // Ignore storage
+    }
+    setSavedNotice(true);
+    window.setTimeout(() => setSavedNotice(false), 1800);
+  };
+
+  const handleDeleteArtwork = (id: number) => {
+    playClick();
+    const next = gallery.filter((a) => a.id !== id);
+    setGallery(next);
+    try {
+      localStorage.setItem(GALLERY_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage
+    }
+  };
+
   const { matched, total } = countProgress(grid);
   const pct = total > 0 ? Math.round((matched / total) * 100) : 0;
 
@@ -91,18 +141,18 @@ export function GamePixelArt() {
           <p className="text-xs font-bold text-amber-800/70">
             {mode === 'template'
               ? 'Reproduis le modèle pixel par pixel !'
-              : 'Laisse libre cours à ton imagination en pixels !'}
+              : `Dessin libre (${freeSize}×${freeSize}) — sauvegarde tes œuvres dans la galerie !`}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <div className="inline-flex rounded-2xl bg-amber-100 p-1 border border-amber-200">
             <button
               type="button"
               onClick={() => {
                 playClick();
                 setMode('template');
-                setGrid(emptyGrid());
+                setGrid(emptyGrid(8));
                 setHistory([]);
                 setCelebrated(false);
               }}
@@ -117,7 +167,7 @@ export function GamePixelArt() {
               onClick={() => {
                 playClick();
                 setMode('free');
-                setGrid(emptyGrid());
+                setGrid(emptyGrid(freeSize));
                 setHistory([]);
                 setCelebrated(false);
               }}
@@ -135,7 +185,6 @@ export function GamePixelArt() {
             disabled={history.length === 0}
             onClick={handleUndo}
             aria-label="Annuler le dernier coup"
-            title="Annuler le dernier coup"
             className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-950 hover:bg-amber-200 disabled:opacity-40 active:scale-95 transition"
           >
             <Undo2 className="h-4 w-4 text-orange-600" />
@@ -143,10 +192,21 @@ export function GamePixelArt() {
 
           <button
             type="button"
+            onClick={handleSaveToGallery}
+            aria-label="Sauvegarder dans ma galerie"
+            title="Sauvegarder dans ma galerie"
+            className="flex h-10 items-center gap-1 rounded-xl bg-emerald-500 px-3 text-xs font-extrabold text-white hover:bg-emerald-600 active:scale-95 transition"
+          >
+            <Save className="h-4 w-4" />
+            <span className="hidden sm:inline">{savedNotice ? 'Sauvé ✓' : 'Sauver'}</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               playClick();
               setHistory((h) => [...h.slice(-24), cloneGrid(grid)]);
-              setGrid(emptyGrid());
+              setGrid(emptyGrid(activeSize));
               setCelebrated(false);
             }}
             aria-label="Effacer tout"
@@ -157,8 +217,8 @@ export function GamePixelArt() {
         </div>
       </div>
 
-      {/* Sélecteur de modèles */}
-      {mode === 'template' && (
+      {/* Sélecteur de modèles OU taille 8x8 / 12x12 en mode libre */}
+      {mode === 'template' ? (
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-1.5">
             {PIXEL_TEMPLATES.map((t, idx) => (
@@ -168,7 +228,8 @@ export function GamePixelArt() {
                 onClick={() => {
                   playClick();
                   setTemplateIdx(idx);
-                  setGrid(emptyGrid());
+                  setGrid(emptyGrid(8));
+                  setHistory([]);
                   setCelebrated(false);
                 }}
                 className={`h-10 rounded-xl px-3 text-xs font-extrabold transition ${
@@ -184,6 +245,28 @@ export function GamePixelArt() {
           <span className="rounded-xl bg-emerald-100 px-3 py-1.5 font-display text-sm font-bold text-emerald-900">
             {pct} %
           </span>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2">
+          {([8, 12] as const).map((sz) => (
+            <button
+              key={sz}
+              type="button"
+              onClick={() => {
+                playClick();
+                setFreeSize(sz);
+                setGrid(emptyGrid(sz));
+                setHistory([]);
+              }}
+              className={`h-10 rounded-xl px-4 text-xs font-extrabold transition ${
+                freeSize === sz
+                  ? 'bg-purple-500 text-white shadow-xs'
+                  : 'bg-white text-purple-900 border border-purple-200'
+              }`}
+            >
+              Grille {sz}×{sz}
+            </button>
+          ))}
         </div>
       )}
 
@@ -210,12 +293,16 @@ export function GamePixelArt() {
           </div>
         )}
 
-        {/* Toile tactile 8x8 */}
+        {/* Toile tactile */}
         <div
           onPointerUp={() => setIsPainting(false)}
           onPointerLeave={() => setIsPainting(false)}
-          style={{ touchAction: 'none' }}
-          className="grid aspect-square w-full max-w-[min(86vw,360px)] grid-cols-8 gap-1 rounded-3xl bg-stone-200 p-2.5 shadow-md border-4 border-amber-300 select-none"
+          style={{
+            touchAction: 'none',
+            gridTemplateColumns: `repeat(${activeSize}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${activeSize}, minmax(0, 1fr))`,
+          }}
+          className="grid aspect-square w-full max-w-[min(86vw,380px)] gap-1 rounded-3xl bg-stone-200 p-2.5 shadow-md border-4 border-amber-300 select-none"
         >
           {grid.map((row, r) =>
             row.map((cell, c) => (
@@ -234,7 +321,7 @@ export function GamePixelArt() {
                   backgroundColor: cell === '.' ? '#FFFFFF' : PIXEL_PALETTE[cell],
                 }}
                 aria-label={`Case ${r + 1}, ${c + 1}`}
-                className="aspect-square rounded-md border border-stone-200/70 transition-transform active:scale-95"
+                className="h-full w-full min-h-0 min-w-0 rounded-sm border border-stone-200/70"
               />
             ))
           )}
@@ -276,6 +363,55 @@ export function GamePixelArt() {
           <Eraser className="h-5 w-5" />
         </button>
       </div>
+
+      {/* Ma Galerie sauvegardée */}
+      {gallery.length > 0 && (
+        <div className="w-full rounded-3xl bg-white p-4 shadow-sm border-2 border-amber-200">
+          <p className="font-display text-sm font-bold text-amber-950 mb-2.5">
+            🖼️ Ma Galerie ({gallery.length} dessin{gallery.length > 1 ? 's' : ''})
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {gallery.map((art) => (
+              <div key={art.id} className="relative group">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    setMode('free');
+                    setFreeSize(art.size);
+                    setGrid(cloneGrid(art.grid));
+                    setHistory([]);
+                  }}
+                  style={{
+                    gridTemplateColumns: `repeat(${art.size}, minmax(0, 1fr))`,
+                  }}
+                  className="grid h-16 w-16 gap-px rounded-xl bg-stone-200 p-1 border-2 border-amber-200 hover:border-orange-400 transition"
+                  title="Rouvrir ce dessin"
+                >
+                  {art.grid.map((r, ri) =>
+                    r.map((cell, ci) => (
+                      <span
+                        key={`${ri}-${ci}`}
+                        style={{
+                          backgroundColor: cell === '.' ? '#FFFFFF' : PIXEL_PALETTE[cell],
+                        }}
+                      />
+                    ))
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteArtwork(art.id)}
+                  aria-label="Supprimer ce dessin"
+                  className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white shadow-xs"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

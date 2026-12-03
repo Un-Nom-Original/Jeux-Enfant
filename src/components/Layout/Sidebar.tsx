@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -8,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   Sparkles,
+  Trophy,
   Volume2,
   VolumeX,
   X,
@@ -21,7 +23,11 @@ import { GradeBadgeToggle } from '../shared/GradeBadgeToggle';
 interface SidebarProps {
   games: GameDefinition[];
   activeGameId: string;
+  isRecordsActive: boolean;
   onSelectGame: (id: string) => void;
+  onOpenRecords: () => void;
+  onOpenDictation: () => void;
+  dictationActive: boolean;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
   isMobileOpen: boolean;
@@ -31,7 +37,11 @@ interface SidebarProps {
 export function Sidebar({
   games,
   activeGameId,
+  isRecordsActive,
   onSelectGame,
+  onOpenRecords,
+  onOpenDictation,
+  dictationActive,
   isCollapsed,
   onToggleCollapse,
   isMobileOpen,
@@ -93,22 +103,88 @@ export function Sidebar({
         )}
       </div>
 
-      {/* Sélecteur global 1re année / 3e année */}
-      <div className={`shrink-0 border-b border-amber-100 ${compact ? 'p-2 flex justify-center' : 'px-3 py-2.5'}`}>
+      {/* Sélecteur global 1re année / 3e année + Accès rapides Records & Dictée */}
+      <div className={`shrink-0 border-b border-amber-100 ${compact ? 'p-2 flex flex-col items-center gap-1.5' : 'px-3 py-2.5 space-y-2'}`}>
         {compact ? (
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              toggleGrade();
-            }}
-            title={`Niveau : ${grade} année (cliquer pour changer)`}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl bg-amber-100 text-xl hover:bg-amber-200 active:scale-95 transition"
-          >
-            {grade === '1re' ? '🐣' : '🦁'}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                toggleGrade();
+              }}
+              title={`Niveau : ${grade} année (cliquer pour changer)`}
+              className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-lg hover:bg-amber-200 active:scale-95 transition"
+            >
+              {grade === '1re' ? '🐣' : '🦁'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onOpenRecords();
+                onCloseMobile();
+              }}
+              title="Mes Records & Trophées"
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                isRecordsActive ? 'bg-amber-400 text-white' : 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+              }`}
+            >
+              <Trophy className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onOpenDictation();
+                onCloseMobile();
+              }}
+              title="Mots de dictée de la semaine"
+              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                dictationActive ? 'bg-purple-500 text-white' : 'bg-purple-50 text-purple-700 hover:bg-purple-100'
+              }`}
+            >
+              <BookOpen className="h-5 w-5" />
+            </button>
+          </>
         ) : (
-          <GradeBadgeToggle compact />
+          <>
+            <GradeBadgeToggle compact />
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onOpenRecords();
+                  onCloseMobile();
+                }}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-extrabold transition active:scale-95 ${
+                  isRecordsActive
+                    ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-white shadow-xs'
+                    : 'bg-amber-50 text-amber-900 hover:bg-amber-100 border border-amber-200/80'
+                }`}
+              >
+                <Trophy className="h-4 w-4" />
+                Records
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onOpenDictation();
+                  onCloseMobile();
+                }}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-extrabold transition active:scale-95 ${
+                  dictationActive
+                    ? 'bg-purple-500 text-white shadow-xs'
+                    : 'bg-purple-50 text-purple-900 hover:bg-purple-100 border border-purple-200/80'
+                }`}
+              >
+                <BookOpen className="h-4 w-4" />
+                {dictationActive ? 'Dictée ✓' : 'Dictée'}
+              </button>
+            </div>
+          </>
         )}
       </div>
 

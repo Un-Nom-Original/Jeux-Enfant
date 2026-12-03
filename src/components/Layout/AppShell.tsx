@@ -8,11 +8,24 @@ import { Sidebar } from './Sidebar';
 interface AppShellProps {
   games: GameDefinition[];
   activeGame: GameDefinition;
+  isRecordsActive: boolean;
   onSelectGame: (id: string) => void;
+  onOpenRecords: () => void;
+  onOpenDictation: () => void;
+  dictationActive: boolean;
   children: ReactNode;
 }
 
-export function AppShell({ games, activeGame, onSelectGame, children }: AppShellProps) {
+export function AppShell({
+  games,
+  activeGame,
+  isRecordsActive,
+  onSelectGame,
+  onOpenRecords,
+  onOpenDictation,
+  dictationActive,
+  children,
+}: AppShellProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const { isMuted, toggleMute, playClick } = useSound();
@@ -22,8 +35,12 @@ export function AppShell({ games, activeGame, onSelectGame, children }: AppShell
     <div className="flex min-h-dvh w-full bg-[#FFF8EE] text-[#2D241E] overflow-x-hidden">
       <Sidebar
         games={games}
-        activeGameId={activeGame.id}
+        activeGameId={isRecordsActive ? '' : activeGame.id}
+        isRecordsActive={isRecordsActive}
         onSelectGame={onSelectGame}
+        onOpenRecords={onOpenRecords}
+        onOpenDictation={onOpenDictation}
+        dictationActive={dictationActive}
         isCollapsed={isCollapsed}
         onToggleCollapse={() => setIsCollapsed((c) => !c)}
         isMobileOpen={isMobileOpen}
@@ -47,10 +64,10 @@ export function AppShell({ games, activeGame, onSelectGame, children }: AppShell
 
           <div className="flex items-center gap-2">
             <span className="text-2xl" aria-hidden="true">
-              {activeGame.icon}
+              {isRecordsActive ? '🏆' : activeGame.icon}
             </span>
             <span className="font-display text-xl font-bold text-amber-950">
-              {activeGame.name}
+              {isRecordsActive ? 'Mes Records' : activeGame.name}
             </span>
           </div>
 

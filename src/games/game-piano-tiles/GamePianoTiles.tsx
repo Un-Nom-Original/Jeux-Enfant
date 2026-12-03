@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { FreePiano } from './FreePiano';
 import { PianoStage } from './PianoStage';
 import { SongSelector } from './SongSelector';
 import { PIANO_SONGS } from './songs';
@@ -14,9 +15,9 @@ export function GamePianoTiles() {
   const [difficulty, setDifficulty] = useState<Difficulty>(() => loadSavedDifficulty());
   const [records, setRecords] = useState<Record<string, SongRecord>>(() => loadAllRecords());
   const [selectedSong, setSelectedSong] = useState<SongDefinition | null>(null);
+  const [isFreeMode, setIsFreeMode] = useState(false);
   const [customAudioMap, setCustomAudioMap] = useState<Record<string, string>>({});
 
-  // Libère les URLs blobs locales lors du démontage
   useEffect(() => {
     return () => {
       Object.values(customAudioMap).forEach((url) => URL.revokeObjectURL(url));
@@ -65,6 +66,10 @@ export function GamePianoTiles() {
     }
   }, [currentSongIndex]);
 
+  if (isFreeMode) {
+    return <FreePiano onBack={() => setIsFreeMode(false)} />;
+  }
+
   if (!selectedSong) {
     return (
       <SongSelector
@@ -74,6 +79,7 @@ export function GamePianoTiles() {
         customAudioMap={customAudioMap}
         onAttachAudio={handleAttachAudio}
         onSelectSong={setSelectedSong}
+        onOpenFreePiano={() => setIsFreeMode(true)}
       />
     );
   }

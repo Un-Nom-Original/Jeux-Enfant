@@ -13,6 +13,7 @@ interface SongSelectorProps {
   customAudioMap: Record<string, string>;
   onAttachAudio: (songId: string, file: File) => void;
   onSelectSong: (song: SongDefinition) => void;
+  onOpenFreePiano: () => void;
 }
 
 type GroupFilter = 'all' | GroupTheme;
@@ -45,6 +46,7 @@ export function SongSelector({
   customAudioMap,
   onAttachAudio,
   onSelectSong,
+  onOpenFreePiano,
 }: SongSelectorProps) {
   const { playClick } = useSound();
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
@@ -111,12 +113,24 @@ export function SongSelector({
           </div>
         </div>
 
-        {/* Compteur total d'étoiles */}
-        <div className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-2 border border-amber-300/30">
-          <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
-          <span className="font-display text-lg font-bold text-amber-200">
-            {totalStars} / {maxStars}
-          </span>
+        {/* Piano Libre + Compteur total d'étoiles */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              onOpenFreePiano();
+            }}
+            className="flex h-11 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-cyan-400 to-fuchsia-500 px-3.5 font-display text-sm font-bold text-slate-950 shadow-md hover:brightness-110 active:scale-95 transition"
+          >
+            🎹 Piano Libre
+          </button>
+          <div className="flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-2 border border-amber-300/30">
+            <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
+            <span className="font-display text-lg font-bold text-amber-200">
+              {totalStars} / {maxStars}
+            </span>
+          </div>
         </div>
       </div>
 
