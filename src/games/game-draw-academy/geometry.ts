@@ -26,6 +26,8 @@ export function getStrokeVisualDefaults(style: StrokeStyle): {
       return { color: '#64748b', width: 1.8, opacity: 0.35 };
     case 'color':
       return { color: '#f97316', width: 1.4, opacity: 0.85 };
+    case 'highlight':
+      return { color: '#ffffff', width: 1.25, opacity: 0.92 };
   }
 }
 
@@ -109,17 +111,44 @@ export function sampleGuideStroke(stroke: GuideStroke, stepDist = 2.2): Point[] 
     return pts;
   }
 
-  // quadratic
+  if (stroke.kind === 'quadratic') {
+    const approxLen =
+      Math.hypot(stroke.cx - stroke.x1, stroke.cy - stroke.y1) +
+      Math.hypot(stroke.x2 - stroke.cx, stroke.y2 - stroke.cy);
+    const steps = Math.max(10, Math.ceil(approxLen / stepDist));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const inv = 1 - t;
+      pts.push({
+        x: inv * inv * stroke.x1 + 2 * inv * t * stroke.cx + t * t * stroke.x2,
+        y: inv * inv * stroke.y1 + 2 * inv * t * stroke.cy + t * t * stroke.y2,
+      });
+    }
+    return pts;
+  }
+
+  // cubic Bézier
   const approxLen =
-    Math.hypot(stroke.cx - stroke.x1, stroke.cy - stroke.y1) +
-    Math.hypot(stroke.x2 - stroke.cx, stroke.y2 - stroke.cy);
-  const steps = Math.max(10, Math.ceil(approxLen / stepDist));
+    Math.hypot(stroke.cx1 - stroke.x1, stroke.cy1 - stroke.y1) +
+    Math.hypot(stroke.cx2 - stroke.cx1, stroke.cy2 - stroke.cy1) +
+    Math.hypot(stroke.x2 - stroke.cx2, stroke.y2 - stroke.cy2);
+  const steps = Math.max(12, Math.ceil(approxLen / stepDist));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     const inv = 1 - t;
+    const inv2 = inv * inv;
+    const t2 = t * t;
     pts.push({
-      x: inv * inv * stroke.x1 + 2 * inv * t * stroke.cx + t * t * stroke.x2,
-      y: inv * inv * stroke.y1 + 2 * inv * t * stroke.cy + t * t * stroke.y2,
+      x:
+        inv2 * inv * stroke.x1 +
+        3 * inv2 * t * stroke.cx1 +
+        3 * inv * t2 * stroke.cx2 +
+        t2 * t * stroke.x2,
+      y:
+        inv2 * inv * stroke.y1 +
+        3 * inv2 * t * stroke.cy1 +
+        3 * inv * t2 * stroke.cy2 +
+        t2 * t * stroke.y2,
     });
   }
   return pts;
@@ -146,6 +175,112 @@ export function computeStrokePathLength(stroke: GuideStroke): number {
     len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
   }
   return Math.max(1, len);
+}
+
+/**
+ * Calcule le point exact (x, y) le long d'un tracé pour un avancement t ∈ [0, 1].
+ */
+export function samplePointAtStrokeProgress(stroke: GuideStroke, t: number): Point | null {
+  const pts = sampleGuideStroke(stroke, 2.0);
+  if (pts.length === 0) return null;
+  if (pts.length === 1) return pts[0];
+  const clamped = Math.max(0, Math.min(1, t));
+  if (clamped <= 0) return pts[0];
+  if (clamped >= 1) return pts[pts.length - 1];
+
+  const cumLens: number[] = [0];
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+    cumLens.push(total);
+  }
+  if (total <= 0) return pts[0];
+
+  const targetDist = clamped * total;
+  for (let i = 1; i < cumLens.length; i++) {
+    if (cumLens[i] >= targetDist) {
+      const segStart = cumLens[i - 1];
+      const segLen = cumLens[i] - segStart;
+      const localT = segLen > 0 ? (targetDist - segStart) / segLen : 0;
+      return {
+        x: pts[i - 1].x + (pts[i].x - pts[i - 1].x) * localT,
+        y: pts[i - 1].y + (pts[i].y - pts[i - 1].y) * localT,
+      };
+    }
+  }
+  return pts[pts.length - 1];
+}
+
+/**
+ * Calcule une fenêtre carrée zoomée [x, y, w, h] centrée sur les tracés d'une étape.
+ */
+export function computeStrokesBounds(
+  strokes: GuideStroke[],
+  pad = 10,
+): { x: number; y: number; w: number; h: number } {
+  if (strokes.length === 0) {
+    return { x: 0, y: 0, w: 100, h: 100 };
+  }
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const s of strokes) {
+    const pts = sampleGuideStroke(s, 3.0);
+    for (const p of pts) {
+      if (p.x < minX) minX = p.x;
+      if (p.x > maxX) maxX = p.x;
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
+    }
+  }
+  if (!Number.isFinite(minX)) {
+    return { x: 0, y: 0, w: 100, h: 100 };
+  }
+  const rawW = maxX - minX + pad * 2;
+  const rawH = maxY - minY + pad * 2;
+  const span = Math.min(100, Math.max(38, rawW, rawH));
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const x = Math.max(0, Math.min(100 - span, cx - span * 0.5));
+  const y = Math.max(0, Math.min(100 - span, cy - span * 0.5));
+  return {
+    x: Number(x.toFixed(2)),
+    y: Number(y.toFixed(2)),
+    w: Number(span.toFixed(2)),
+    h: Number(span.toFixed(2)),
+  };
+}
+
+/**
+ * Attribue à chaque tracé une fenêtre d'animation [start, end] dans [0, 1]
+ * pondérée par sa longueur pour un rythme naturel même sur les hachures denses.
+ */
+export function computeWeightedStrokeSegments(
+  strokes: GuideStroke[],
+): Array<{ start: number; end: number; len: number }> {
+  if (strokes.length === 0) return [];
+  const lens = strokes.map((s) => computeStrokePathLength(s));
+  const weights = lens.map((l) => Math.max(8, Math.min(75, l)));
+  const totalWeight = weights.reduce((acc, w) => acc + w, 0) || 1;
+  let cursor = 0;
+  return weights.map((w, idx) => {
+    const start = cursor / totalWeight;
+    cursor += w;
+    const end = idx === weights.length - 1 ? 1 : cursor / totalWeight;
+    return { start, end, len: lens[idx] };
+  });
+}
+
+export function computeStepAnimDurationMs(strokes: GuideStroke[], speed = 1): number {
+  if (strokes.length === 0) return 1200;
+  const baseTotal = strokes.reduce((acc, s) => {
+    const l = computeStrokePathLength(s);
+    const weight = s.style === 'shading' && s.kind === 'line' ? 140 + l * 4 : 320 + l * 10;
+    return acc + Math.min(900, weight);
+  }, 0);
+  const clamped = Math.max(1400, Math.min(5500, baseTotal));
+  return clamped / Math.max(0.25, speed);
 }
 
 function sampleUserStrokes(strokes: UserStroke[]): Point[] {
@@ -217,7 +352,9 @@ export function evaluateDrawing(
   options?: { isYoungerGrade?: boolean; hasShading?: boolean },
 ): FeedbackReport {
   const userPts = sampleUserStrokes(userStrokes);
-  const nonConstructionTargets = targetStrokes.filter((s) => s.style !== 'construction');
+  const nonConstructionTargets = targetStrokes.filter(
+    (s) => s.style !== 'construction' && s.style !== 'highlight',
+  );
   const effectiveTargets = nonConstructionTargets.length > 0 ? nonConstructionTargets : targetStrokes;
   const targetPts = effectiveTargets.flatMap((s) => sampleGuideStroke(s, 3.0));
 

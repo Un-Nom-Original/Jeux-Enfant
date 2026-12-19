@@ -46,9 +46,20 @@ export function loadArtistProfile(): ArtistProfile {
     const raw = localStorage.getItem(DRAW_PROFILE_KEY);
     if (!raw) return createDefaultProfile();
     const parsed = JSON.parse(raw) as Partial<ArtistProfile>;
+    const validLevel: 1 | 2 | 3 | 4 =
+      parsed.skillLevel === 1 ||
+      parsed.skillLevel === 2 ||
+      parsed.skillLevel === 3 ||
+      parsed.skillLevel === 4
+        ? parsed.skillLevel
+        : 1;
+    const validMode: 'screen' | 'paper' =
+      parsed.preferredMode === 'paper' ? 'paper' : 'screen';
     return {
       ...createDefaultProfile(),
       ...parsed,
+      skillLevel: validLevel,
+      preferredMode: validMode,
       completedLessons: parsed.completedLessons ?? {},
       drillBestScores: parsed.drillBestScores ?? {},
       favoriteCourses:

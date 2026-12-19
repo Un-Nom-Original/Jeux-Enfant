@@ -20,7 +20,8 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
-  computeStrokePathLength,
+  computeStepAnimDurationMs,
+  computeWeightedStrokeSegments,
   getStrokeVisualDefaults,
   strokeToSvgPath,
 } from '../geometry';
@@ -68,6 +69,7 @@ export const DRAWING_PALETTE = [
   { name: 'Rose', hex: '#ec4899' },
   { name: 'Marron', hex: '#92400e' },
   { name: 'Beige peau', hex: '#f4b183' },
+  { name: 'Blanc reflets', hex: '#ffffff' },
 ];
 
 const TOOL_CONFIG: Array<{
@@ -214,7 +216,7 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>
 
       let frameId = 0;
       let lastTs = performance.now();
-      const totalDurationMs = Math.max(1100, activeGuideStrokes.length * 650) / animationSpeed;
+      const totalDurationMs = computeStepAnimDurationMs(activeGuideStrokes, animationSpeed);
 
       const tick = (now: number) => {
         const dt = now - lastTs;
@@ -369,10 +371,13 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>
     };
 
     const activeRenderedGuides = useMemo(() => {
-      return activeGuideStrokes.map((s) => ({
+      const segs = computeWeightedStrokeSegments(activeGuideStrokes);
+      return activeGuideStrokes.map((s, idx) => ({
         stroke: s,
         d: strokeToSvgPath(s),
-        len: computeStrokePathLength(s),
+        start: segs[idx]?.start ?? 0,
+        end: segs[idx]?.end ?? 1,
+        len: segs[idx]?.len ?? 1,
       }));
     }, [activeGuideStrokes]);
 
@@ -442,45 +447,106 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>
             >
               {prevRenderedGuides.map(({ stroke, d }, idx) => {
                 const defs = getStrokeVisualDefaults(stroke.style);
+                const fill =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? (stroke.fill ?? 'none')
+                    : 'none';
+                const fillOpacity =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? stroke.fillOpacity
+                    : undefined;
+                const strokeNone =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? Boolean(stroke.strokeNone)
+                    : false;
                 return (
                   <path
                     key={`prev-${idx}`}
                     d={d}
-                    fill="none"
-                    stroke={stroke.style === 'construction' ? '#7dd3fc' : '#94a3b8'}
-                    strokeWidth={stroke.width ?? defs.width}
+                    fill={fill}
+                    fillOpacity={fill !== 'none' ? (fillOpacity ?? 0.85) : undefined}
+                    stroke={strokeNone ? 'none' : (stroke.style === 'construction' ? '#7dd3fc' : '#94a3b8')}
+                    strokeWidth={strokeNone ? 0 : (stroke.width ?? defs.width)}
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    strokeDasharray={defs.dash}
-                    opacity={stroke.style === 'construction' ? 0.45 : 0.6}
+                    strokeDasharray={strokeNone ? undefined : defs.dash}
+                    opacity={stroke.style === 'construction' ? 0.45 : stroke.style === 'shading' ? 0.72 : 0.6}
                   />
                 );
               })}
 
-              {activeRenderedGuides.map(({ stroke, d, len }, idx) => {
+              {activeRenderedGuides.map(({ stroke, d, start, end, len }, idx) => {
                 const defs = getStrokeVisualDefaults(stroke.style);
-                const count = activeRenderedGuides.length;
-                const segStart = idx / count;
-                const segEnd = (idx + 1) / count;
-                const localT = Math.max(0, Math.min(1, (animProgress - segStart) / (segEnd - segStart)));
+                const localT = Math.max(0, Math.min(1, (animProgress - start) / Math.max(0.0001, end - start)));
+                if (localT <= 0.01) return null;
+
+                const isHighlight = stroke.style === 'highlight';
+                const isShading = stroke.style === 'shading';
+                const fill =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? (stroke.fill ?? 'none')
+                    : 'none';
+                const fillOpacity =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? stroke.fillOpacity
+                    : undefined;
+                const strokeNone =
+                  stroke.kind === 'polyline' || stroke.kind === 'circle' || stroke.kind === 'ellipse'
+                    ? Boolean(stroke.strokeNone)
+                    : false;
+
+                if (strokeNone && fill !== 'none') {
+                  return (
+                    <path
+                      key={`act-${idx}`}
+                      d={d}
+                      fill={isShading ? '#7c3aed' : fill}
+                      fillOpacity={Math.max(0.16, (fillOpacity ?? 0.2) * 0.85) * localT}
+                      stroke={isHighlight ? '#06b6d4' : '#7c3aed'}
+                      strokeWidth={isHighlight ? 0.9 : 0.6}
+                      strokeDasharray={isShading ? '1.8 1.2' : undefined}
+                      opacity={localT}
+                    />
+                  );
+                }
+
                 const strokeColor =
                   stroke.style === 'construction'
                     ? '#0ea5e9'
-                    : stroke.color ?? (stroke.style === 'shading' ? '#64748b' : '#f97316');
+                    : isShading
+                      ? '#7c3aed'
+                      : isHighlight
+                        ? '#ffffff'
+                        : (stroke.color ?? '#f97316');
 
                 return (
-                  <path
-                    key={`act-${idx}`}
-                    d={d}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth={(stroke.width ?? defs.width) * 1.15}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeDasharray={defs.dash ? defs.dash : `${len} ${len}`}
-                    strokeDashoffset={defs.dash ? 0 : len * (1 - localT)}
-                    opacity={localT <= 0.01 ? 0 : (stroke.opacity ?? defs.opacity)}
-                  />
+                  <g key={`act-${idx}`}>
+                    {isHighlight && (
+                      <path
+                        d={d}
+                        fill="none"
+                        stroke="#06b6d4"
+                        strokeWidth={(stroke.width ?? defs.width) * 1.15 + 1.1}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        strokeDasharray={`${len} ${len}`}
+                        strokeDashoffset={len * (1 - localT)}
+                        opacity={0.75}
+                      />
+                    )}
+                    <path
+                      d={d}
+                      fill={fill}
+                      fillOpacity={fill !== 'none' ? (fillOpacity ?? 1) * localT : undefined}
+                      stroke={strokeColor}
+                      strokeWidth={(stroke.width ?? defs.width) * 1.15}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray={defs.dash ? defs.dash : `${len} ${len}`}
+                      strokeDashoffset={defs.dash ? 0 : len * (1 - localT)}
+                      opacity={stroke.opacity ?? defs.opacity}
+                    />
+                  </g>
                 );
               })}
             </svg>
@@ -615,7 +681,9 @@ export const DrawingCanvas = forwardRef<DrawingCanvasHandle, DrawingCanvasProps>
                     className={`h-7 w-7 rounded-full border-2 transition ${
                       active
                         ? 'scale-115 border-amber-950 ring-2 ring-orange-300'
-                        : 'border-white shadow-xs hover:scale-105'
+                        : swatch.hex === '#ffffff'
+                          ? 'border-amber-300 shadow-xs hover:scale-105'
+                          : 'border-white shadow-xs hover:scale-105'
                     }`}
                     style={{ backgroundColor: swatch.hex }}
                   />

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookHeart, CheckCircle2, Film, Layers, RotateCcw, Sparkles, Star, X } from 'lucide-react';
+import { BookHeart, Camera, CheckCircle2, Film, Layers, RotateCcw, Sparkles, Star, X } from 'lucide-react';
 import { getStrokeVisualDefaults, strokeToSvgPath } from '../geometry';
+import { compressImageDataUrl } from '../storage';
 import { renderStrokeOnCtx } from './DrawingCanvas';
+import { LessonPreviewSvg } from './LessonPreviewSvg';
 import type { DrawLesson, FeedbackReport, UserStroke } from '../types';
 
 interface FeedbackModalProps {
@@ -11,7 +13,7 @@ interface FeedbackModalProps {
   userStrokes: UserStroke[];
   onClose: () => void;
   onRetry: () => void;
-  onSaveToJournal: (title: string) => void;
+  onSaveToJournal: (title: string, overrideImage?: string) => void;
   savedToJournal: boolean;
 }
 
@@ -28,9 +30,28 @@ export function FeedbackModal({
   const [overlayOpacity, setOverlayOpacity] = useState(0);
   const [title, setTitle] = useState(lesson.title);
   const [showTimelapse, setShowTimelapse] = useState(false);
+  const [attachedPhoto, setAttachedPhoto] = useState<string>('');
   const timelapseRef = useRef<HTMLCanvasElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const effectiveImage = attachedPhoto || imageDataUrl;
+  const isPaperWithoutPhoto = !effectiveImage;
 
   const allLessonStrokes = lesson.steps.flatMap((s) => s.strokes);
+
+  const handleAttachPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const raw = typeof reader.result === 'string' ? reader.result : '';
+      if (!raw) return;
+      const compressed = await compressImageDataUrl(raw, 600, 460, 0.8);
+      setAttachedPhoto(compressed);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
 
   // Lecteur Time-Lapse des tracés de l'enfant
   useEffect(() => {
@@ -115,10 +136,17 @@ export function FeedbackModal({
                   height={360}
                   className="h-full w-full"
                 />
+              ) : isPaperWithoutPhoto ? (
+                <div className="relative flex h-full w-full items-center justify-center p-3">
+                  <LessonPreviewSvg lesson={lesson} hideConstruction />
+                  <span className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-emerald-500 px-3 py-0.5 text-[11px] font-black text-white shadow-xs">
+                    ✏️ Dessin réalisé sur papier !
+                  </span>
+                </div>
               ) : (
                 <>
                   <img
-                    src={imageDataUrl}
+                    src={effectiveImage}
                     alt={lesson.title}
                     className="h-full w-full object-contain"
                   />
@@ -130,7 +158,7 @@ export function FeedbackModal({
                       style={{ opacity: overlayOpacity }}
                     >
                       {allLessonStrokes
-                        .filter((s) => s.style !== 'construction')
+                        .filter((s) => s.style !== 'construction' && s.style !== 'highlight')
                         .map((s, idx) => {
                           const defs = getStrokeVisualDefaults(s.style);
                           return (
@@ -151,9 +179,28 @@ export function FeedbackModal({
               )}
             </div>
 
-            {/* Contrôles Comparateur & Time-Lapse */}
+            {/* Contrôles Comparateur / Time-Lapse / Ajout photo papier */}
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-3 py-2 border border-amber-100">
-              {!showTimelapse ? (
+              {isPaperWithoutPhoto ? (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleAttachPhoto}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-fuchsia-500 to-pink-500 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs hover:brightness-105 transition"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    Ajouter une photo de ma feuille
+                  </button>
+                </>
+              ) : !showTimelapse ? (
                 <label className="flex flex-1 items-center gap-2 text-xs font-extrabold text-amber-900">
                   <Layers className="h-3.5 w-3.5 text-orange-500" />
                   <span>Modèle</span>
@@ -239,30 +286,32 @@ export function FeedbackModal({
         </div>
 
         {/* Sauvegarde dans le Carnet d'Artiste */}
-        <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border-2 border-fuchsia-200 bg-fuchsia-50/70 p-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Nom de ton chef-d'œuvre..."
-              className="flex-1 min-w-[180px] rounded-xl border border-fuchsia-200 bg-white px-3 py-2 text-sm font-bold text-amber-950 outline-none focus:ring-2 focus:ring-fuchsia-300"
-            />
-            <button
-              type="button"
-              disabled={savedToJournal}
-              onClick={() => onSaveToJournal(title.trim() || lesson.title)}
-              className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold text-white shadow-sm transition ${
-                savedToJournal
-                  ? 'bg-emerald-500 cursor-default'
-                  : 'bg-gradient-to-r from-fuchsia-500 to-pink-500 hover:brightness-105 active:scale-95'
-              }`}
-            >
-              <BookHeart className="h-4 w-4" />
-              {savedToJournal ? 'Ajouté au Carnet !' : 'Sauvegarder dans mon Carnet'}
-            </button>
+        {!isPaperWithoutPhoto && (
+          <div className="mt-4 flex flex-col gap-2.5 rounded-2xl border-2 border-fuchsia-200 bg-fuchsia-50/70 p-3.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Nom de ton chef-d'œuvre..."
+                className="flex-1 min-w-[180px] rounded-xl border border-fuchsia-200 bg-white px-3 py-2 text-sm font-bold text-amber-950 outline-none focus:ring-2 focus:ring-fuchsia-300"
+              />
+              <button
+                type="button"
+                disabled={savedToJournal}
+                onClick={() => onSaveToJournal(title.trim() || lesson.title, attachedPhoto || undefined)}
+                className={`flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-extrabold text-white shadow-sm transition ${
+                  savedToJournal
+                    ? 'bg-emerald-500 cursor-default'
+                    : 'bg-gradient-to-r from-fuchsia-500 to-pink-500 hover:brightness-105 active:scale-95'
+                }`}
+              >
+                <BookHeart className="h-4 w-4" />
+                {savedToJournal ? 'Ajouté au Carnet !' : 'Sauvegarder dans mon Carnet'}
+              </button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Pied de modale */}
         <div className="mt-4 flex flex-wrap justify-end gap-2">

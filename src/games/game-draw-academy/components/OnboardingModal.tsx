@@ -5,11 +5,11 @@ import type { ArtistProfile, DrawCourseId } from '../types';
 
 interface OnboardingModalProps {
   profile: ArtistProfile;
-  onSave: (favoriteCourses: DrawCourseId[], skillLevel: 1 | 2 | 3) => void;
+  onSave: (favoriteCourses: DrawCourseId[], skillLevel: 1 | 2 | 3 | 4) => void;
   onClose?: () => void;
 }
 
-const LEVEL_OPTIONS: Array<{ level: 1 | 2 | 3; emoji: string; title: string; desc: string }> = [
+const LEVEL_OPTIONS: Array<{ level: 1 | 2 | 3 | 4; emoji: string; title: string; desc: string }> = [
   {
     level: 1,
     emoji: '🌱',
@@ -28,13 +28,19 @@ const LEVEL_OPTIONS: Array<{ level: 1 | 2 | 3; emoji: string; title: string; des
     title: 'Jeune Artiste',
     desc: 'Je suis prêt(e) pour les ombres, la 3D et les poses dynamiques !',
   },
+  {
+    level: 4,
+    emoji: '👑',
+    title: 'Maître',
+    desc: 'Dessins complexes, très détaillés et ombrés — idéal sur papier !',
+  },
 ];
 
 export function OnboardingModal({ profile, onSave, onClose }: OnboardingModalProps) {
   const [selectedCourses, setSelectedCourses] = useState<DrawCourseId[]>(
     profile.favoriteCourses.length > 0 ? profile.favoriteCourses : ['basics', 'animals'],
   );
-  const [level, setLevel] = useState<1 | 2 | 3>(profile.skillLevel);
+  const [level, setLevel] = useState<1 | 2 | 3 | 4>(profile.skillLevel);
 
   const toggleCourse = (id: DrawCourseId) => {
     setSelectedCourses((prev) => {
@@ -47,10 +53,10 @@ export function OnboardingModal({ profile, onSave, onClose }: OnboardingModalPro
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-amber-950/50 p-3 backdrop-blur-xs">
-      <div className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-3xl border-2 border-amber-200 bg-[#FFFDF8] p-5 shadow-2xl">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border-2 border-amber-200 bg-[#FFFDF8] p-4 sm:p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 text-2xl shadow-sm">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-pink-500 text-xl shadow-sm">
               ✏️
             </span>
             <div>
@@ -74,19 +80,20 @@ export function OnboardingModal({ profile, onSave, onClose }: OnboardingModalPro
         </div>
 
         {/* Question 1 : Thèmes préférés */}
-        <div className="mt-4">
-          <p className="text-xs font-black uppercase tracking-wider text-amber-800/75 mb-2">
+        <div className="mt-3">
+          <p className="text-xs font-black uppercase tracking-wider text-amber-800/75 mb-1.5">
             1. Qu’as-tu envie de dessiner en premier ?
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {DRAW_COURSES.map((course) => {
               const active = selectedCourses.includes(course.id);
+              const isMaster = course.id === 'masterclass';
               return (
                 <button
                   key={course.id}
                   type="button"
                   onClick={() => toggleCourse(course.id)}
-                  className={`relative flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left transition ${
+                  className={`relative flex ${isMaster ? 'col-span-2 flex-row items-center gap-2.5' : 'flex-col items-start gap-1'} rounded-2xl border-2 p-2.5 text-left transition ${
                     active
                       ? 'border-orange-500 bg-orange-50 shadow-xs'
                       : 'border-amber-200/80 bg-white hover:bg-amber-50/50'
@@ -97,10 +104,17 @@ export function OnboardingModal({ profile, onSave, onClose }: OnboardingModalPro
                       <Check className="h-3 w-3" />
                     </span>
                   )}
-                  <span className="text-2xl">{course.emoji}</span>
-                  <span className="font-display text-sm font-bold text-amber-950 leading-tight">
-                    {course.title}
-                  </span>
+                  <span className="text-xl">{course.emoji}</span>
+                  <div>
+                    <span className="block font-display text-sm font-bold text-amber-950 leading-tight">
+                      {course.title}
+                    </span>
+                    {isMaster && (
+                      <span className="block text-[10px] font-bold text-amber-900/70">
+                        {course.subtitle}
+                      </span>
+                    )}
+                  </div>
                 </button>
               );
             })}
@@ -112,7 +126,7 @@ export function OnboardingModal({ profile, onSave, onClose }: OnboardingModalPro
           <p className="text-xs font-black uppercase tracking-wider text-amber-800/75 mb-2">
             2. Quel est ton niveau aujourd’hui ?
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             {LEVEL_OPTIONS.map((opt) => {
               const active = level === opt.level;
               return (

@@ -28,9 +28,10 @@ export function GameDrawAcademy() {
   const [journal, setJournal] = useState<JournalEntry[]>(() => loadJournalEntries());
   const [activeTab, setActiveTab] = useState<ActiveTab>('courses');
   const [activeLesson, setActiveLesson] = useState<DrawLesson | null>(null);
+  const [activeLessonMode, setActiveLessonMode] = useState<'screen' | 'paper' | undefined>(undefined);
   const [showOnboarding, setShowOnboarding] = useState<boolean>(() => !loadArtistProfile().onboarded);
 
-  const handleSaveOnboarding = (favoriteCourses: DrawCourseId[], skillLevel: 1 | 2 | 3) => {
+  const handleSaveOnboarding = (favoriteCourses: DrawCourseId[], skillLevel: 1 | 2 | 3 | 4) => {
     playClick();
     const next: ArtistProfile = {
       ...profile,
@@ -41,6 +42,14 @@ export function GameDrawAcademy() {
     saveArtistProfile(next);
     setProfile(next);
     setShowOnboarding(false);
+  };
+
+  const handleChangePreferredMode = (mode: 'screen' | 'paper') => {
+    setProfile((prev) => {
+      const next: ArtistProfile = { ...prev, preferredMode: mode };
+      saveArtistProfile(next);
+      return next;
+    });
   };
 
   const handleLessonComplete = (lessonId: string, stars: 1 | 2 | 3, score: number) => {
@@ -71,7 +80,11 @@ export function GameDrawAcademy() {
     return (
       <LessonStudio
         lesson={activeLesson}
-        onBack={() => setActiveLesson(null)}
+        initialMode={activeLessonMode}
+        onBack={() => {
+          setActiveLesson(null);
+          setActiveLessonMode(undefined);
+        }}
         onLessonComplete={handleLessonComplete}
         onSaveJournalEntry={handleAddJournalEntry}
       />
@@ -133,7 +146,11 @@ export function GameDrawAcademy() {
       {activeTab === 'courses' && (
         <CoursesHub
           profile={profile}
-          onStartLesson={(lesson) => setActiveLesson(lesson)}
+          onStartLesson={(lesson, mode) => {
+            setActiveLessonMode(mode);
+            setActiveLesson(lesson);
+          }}
+          onChangePreferredMode={handleChangePreferredMode}
           onOpenOnboarding={() => setShowOnboarding(true)}
         />
       )}

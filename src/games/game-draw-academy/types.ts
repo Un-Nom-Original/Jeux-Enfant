@@ -4,7 +4,8 @@ export type DrawCourseId =
   | 'characters'
   | 'nature'
   | 'vehicles'
-  | 'shading';
+  | 'shading'
+  | 'masterclass';
 
 export interface DrawCourseMeta {
   id: DrawCourseId;
@@ -16,7 +17,13 @@ export interface DrawCourseMeta {
   badgeText: string;
 }
 
-export type StrokeStyle = 'construction' | 'outline' | 'detail' | 'shading' | 'color';
+export type StrokeStyle =
+  | 'construction'
+  | 'outline'
+  | 'detail'
+  | 'shading'
+  | 'color'
+  | 'highlight';
 
 export interface Point {
   x: number; // Normalized 0..100
@@ -42,6 +49,8 @@ export type GuideStroke =
       style: StrokeStyle;
       color?: string;
       fill?: string;
+      fillOpacity?: number;
+      strokeNone?: boolean;
       width?: number;
       opacity?: number;
     }
@@ -53,6 +62,8 @@ export type GuideStroke =
       style: StrokeStyle;
       color?: string;
       fill?: string;
+      fillOpacity?: number;
+      strokeNone?: boolean;
       width?: number;
       opacity?: number;
     }
@@ -66,6 +77,8 @@ export type GuideStroke =
       style: StrokeStyle;
       color?: string;
       fill?: string;
+      fillOpacity?: number;
+      strokeNone?: boolean;
       width?: number;
       opacity?: number;
     }
@@ -94,15 +107,46 @@ export type GuideStroke =
       color?: string;
       width?: number;
       opacity?: number;
+    }
+  | {
+      kind: 'cubic';
+      x1: number;
+      y1: number;
+      cx1: number;
+      cy1: number;
+      cx2: number;
+      cy2: number;
+      x2: number;
+      y2: number;
+      style: StrokeStyle;
+      color?: string;
+      width?: number;
+      opacity?: number;
     };
 
-export type StepPhase = 'shapes' | 'structure' | 'details' | 'shading' | 'personalize';
+export type StepPhase =
+  | 'shapes'
+  | 'structure'
+  | 'details'
+  | 'texture'
+  | 'shading'
+  | 'highlights'
+  | 'personalize';
+
+export type PaperToolHint =
+  | 'hb-light'
+  | '2b-outline'
+  | '2b-shading'
+  | 'crosshatch'
+  | 'eraser-highlight'
+  | 'color';
 
 export interface LessonStep {
   title: string;
   instruction: string;
   tip: string;
   phase: StepPhase;
+  paperTool?: PaperToolHint;
   strokes: GuideStroke[];
 }
 
@@ -111,10 +155,13 @@ export interface DrawLesson {
   courseId: DrawCourseId;
   title: string;
   emoji: string;
-  difficulty: 1 | 2 | 3;
+  difficulty: 1 | 2 | 3 | 4;
   durationMin: number;
   skills: string[];
   personalizePrompt: string;
+  recommendedMode?: 'screen' | 'paper';
+  lightDirection?: 'top-left' | 'top-right' | 'top';
+  paperSupplies?: string[];
   steps: LessonStep[];
 }
 
@@ -185,7 +232,8 @@ export interface LessonCompletion {
 export interface ArtistProfile {
   onboarded: boolean;
   favoriteCourses: DrawCourseId[];
-  skillLevel: 1 | 2 | 3;
+  skillLevel: 1 | 2 | 3 | 4;
+  preferredMode?: 'screen' | 'paper';
   streakDays: number;
   lastDrawDate: string | null; // YYYY-MM-DD
   completedLessons: Record<string, LessonCompletion>;

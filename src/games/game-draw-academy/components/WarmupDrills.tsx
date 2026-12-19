@@ -156,7 +156,7 @@ export function WarmupDrills({ profile, onDrillComplete }: WarmupDrillsProps) {
       {/* Fiches Astuces d'Artiste */}
       <section className="space-y-2.5">
         <h3 className="font-display text-xl font-bold text-amber-950">
-          💡 Les 6 secrets des grands artistes
+          💡 Les secrets des grands artistes
         </h3>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {ARTIST_TIPS.map((tip) => (

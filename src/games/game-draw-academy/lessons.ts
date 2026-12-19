@@ -4,6 +4,7 @@ import type {
   DrawLesson,
   SkillDrillMeta,
 } from './types';
+import { ADVANCED_DRAW_LESSONS } from './lessonsAdvanced';
 
 export const DRAW_COURSES: DrawCourseMeta[] = [
   {
@@ -59,6 +60,15 @@ export const DRAW_COURSES: DrawCourseMeta[] = [
     gradient: 'from-slate-600 to-zinc-800',
     badgeBg: 'bg-slate-200',
     badgeText: 'text-slate-900',
+  },
+  {
+    id: 'masterclass',
+    title: 'Atelier Maître',
+    subtitle: 'Grands défis détaillés, textures & ombrages',
+    emoji: '👑',
+    gradient: 'from-amber-500 via-rose-500 to-purple-600',
+    badgeBg: 'bg-amber-200',
+    badgeText: 'text-amber-950',
   },
 ];
 
@@ -1328,6 +1338,7 @@ export const DRAW_LESSONS: DrawLesson[] = [
       },
     ],
   },
+  ...ADVANCED_DRAW_LESSONS,
 ];
 
 export const SKILL_DRILLS: SkillDrillMeta[] = [
@@ -1417,6 +1428,22 @@ export const ARTIST_TIPS: ArtistTipCard[] = [
     summary: 'Un chapeau, un décor, une couleur folle : c’est TON œuvre !',
     details: 'Une fois les étapes terminées, laisse parler ton imagination. Aucun dessin n’a besoin d’être une photocopie !',
     colorClass: 'bg-orange-50 border-orange-200',
+  },
+  {
+    id: 'tip-hatching',
+    title: 'Hachures & hachures croisées',
+    emoji: '✒️',
+    summary: 'Des traits parallèles rapprochés créent des ombres super propres.',
+    details: 'Pour une ombre moyenne, trace des lignes parallèles régulières (hachures). Pour une ombre profonde sous une mâchoire ou une falaise, croise une deuxième couche à 45° !',
+    colorClass: 'bg-slate-100 border-slate-300',
+  },
+  {
+    id: 'tip-values',
+    title: 'Les 5 valeurs de gris sur papier',
+    emoji: '🌗',
+    summary: 'Passe du blanc pur du papier au graphite bien foncé.',
+    details: 'Garde les reflets en blanc pur (ou dégage-les avec la pointe de ta gomme), utilise le HB pour les gris clairs, le 2B pour les ombres et appuie doucement plusieurs fois plutôt qu’une seule fois très fort.',
+    colorClass: 'bg-indigo-50 border-indigo-200',
   },
 ];
 
