@@ -21,6 +21,7 @@ const GameDifferences = lazy(() => import('./game-differences/GameDifferences'))
 const GameSudoku = lazy(() => import('./game-sudoku/GameSudoku'));
 const GameMaze = lazy(() => import('./game-maze/GameMaze'));
 const GamePixelArt = lazy(() => import('./game-pixel-art/GamePixelArt'));
+const GameDrawAcademy = lazy(() => import('./game-draw-academy/GameDrawAcademy'));
 
 const GameSimon = lazy(() => import('./game-simon/GameSimon'));
 const GameTicTacToe = lazy(() => import('./game-tic-tac-toe/GameTicTacToe'));
@@ -213,11 +214,23 @@ export const GAMES_REGISTRY: GameDefinition[] = [
     status: 'ready',
     component: GameMaze,
   },
+  // 🎨 ART & CRÉATION (2)
+  {
+    id: 'draw-academy',
+    name: 'À Toi de Dessiner',
+    shortDescription: 'Apprends à dessiner pas à pas',
+    category: 'art',
+    icon: '✏️',
+    accentBg: 'bg-gradient-to-br from-orange-300 to-pink-300',
+    accentText: 'text-amber-950',
+    status: 'ready',
+    component: GameDrawAcademy,
+  },
   {
     id: 'pixel-art',
     name: 'Pixel Art',
     shortDescription: 'Modèles & dessin libre',
-    category: 'logique',
+    category: 'art',
     icon: '🎨',
     accentBg: 'bg-fuchsia-200/90',
     accentText: 'text-fuchsia-950',

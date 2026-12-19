@@ -1,6 +1,7 @@
 import { loadBestScore as load2048Best } from '../games/game-2048/storage';
 import { loadAllRecords as loadPianoRecords } from '../games/game-piano-tiles/storage';
 import { loadMotherload } from '../games/game-motherload/storage';
+import { loadDrawAcademySummary } from '../games/game-draw-academy/storage';
 import { loadDictationConfig } from './customWords';
 
 export interface RecordsSummary {
@@ -17,6 +18,9 @@ export interface RecordsSummary {
   dinoBest: number;
   simonBest: number;
   dictationCount: number;
+  drawLessonsCompleted: number;
+  drawTotalStars: number;
+  drawJournalCount: number;
 }
 
 export interface BadgeItem {
@@ -48,6 +52,7 @@ export function loadRecordsSummary(): RecordsSummary {
 
   const motherload = loadMotherload();
   const dictation = loadDictationConfig();
+  const drawSummary = loadDrawAcademySummary();
 
   return {
     best2048_3: load2048Best(3),
@@ -63,6 +68,9 @@ export function loadRecordsSummary(): RecordsSummary {
     dinoBest: readInt('jeux-enfant:dino-jump:best:v1'),
     simonBest: readInt('jeux-enfant:simon:best:v1'),
     dictationCount: dictation.words.length,
+    drawLessonsCompleted: drawSummary.lessonsCompleted,
+    drawTotalStars: drawSummary.totalStars,
+    drawJournalCount: drawSummary.journalCount,
   };
 }
 
@@ -116,6 +124,20 @@ export function computeBadges(summary: RecordsSummary): BadgeItem[] {
       title: 'Oreille d’Or',
       description: 'Retenir 5 notes de suite dans Simon Dit',
       unlocked: summary.simonBest >= 5,
+    },
+    {
+      id: 'draw-artist',
+      icon: '✏️',
+      title: 'Petit Artiste',
+      description: 'Terminer au moins 3 leçons dans À Toi de Dessiner',
+      unlocked: summary.drawLessonsCompleted >= 3,
+    },
+    {
+      id: 'draw-journal',
+      icon: '📔',
+      title: 'Carnet d’Artiste',
+      description: 'Sauvegarder au moins 3 dessins dans son Carnet',
+      unlocked: summary.drawJournalCount >= 3,
     },
     {
       id: 'dictation-ready',

@@ -61,6 +61,14 @@ export function RecordsPage({ onOpenDictation, onSelectGame }: RecordsPageProps)
       detail: 'Plus longue séquence retenue',
       bg: 'bg-yellow-50 border-yellow-200',
     },
+    {
+      id: 'draw-academy',
+      icon: '✏️',
+      title: 'À Toi de Dessiner',
+      value: `${summary.drawTotalStars} ⭐`,
+      detail: `${summary.drawLessonsCompleted} leçon${summary.drawLessonsCompleted > 1 ? 's' : ''} · ${summary.drawJournalCount} dans le carnet`,
+      bg: 'bg-pink-50 border-pink-200',
+    },
   ];
 
   return (
